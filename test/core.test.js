@@ -217,11 +217,11 @@ test("adapter parser isolates Gemini Models and detects duplicate or unknown per
     ).windows.every((w) => w.parseError),
   );
 });
-test("policy is registry-based and validates half-hour intervals", () => {
+test("policy is registry-based and validates whole-minute intervals", () => {
   assert.deepEqual(normalizePolicy({}, [adapter("newVendor")]).providers, {
     newVendor: true,
   });
-  for (const n of [-1, 15, NaN, Infinity, 1.5])
+  for (const n of [-1, NaN, Infinity, 1.5])
     assert.throws(() =>
       validatePolicy(
         {

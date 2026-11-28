@@ -59,3 +59,5 @@ icon 支持 letter、star、image；缺失时使用通用 Q。image 的 dark/lig
 ## 验证要求
 
 提供原始响应样例与纯解析测试，覆盖缺失、重复、非法数值、未知结构和取消。用模拟账号验证身份变化与来源失败，不把别人的旧数据重新标为新账号。core.test.js 展示四家模拟服务商及 1/2/3/4 个周期的动态展示测试，native-protocol.test.js 验证真实 UTF-8 管道及坏消息恢复。
+
+周期定义还可指定 pauseWhenFull:boolean，默认 false。为 true 时，原始额度恰为 100% 或本地固定周期归零后，展示为完整周期且不推算绝对重置时刻。此时 countdownPaused 为 true、resetAt 为 null，详情应显示待使用说明。不要通过舍入后的整数百分比判断；计时策略属于适配器元数据，不在通用界面按厂商名称分支。

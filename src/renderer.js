@@ -125,22 +125,51 @@ function showView() {
       interval.id = "query-interval";
       interval.type = "number";
       interval.min = "0";
-      interval.step = "30";
+      interval.step = "1";
       interval.value = policy.intervalMinutes;
       interval.setAttribute("aria-label", t("usage.interval"));
-      row.append(
-        element("label", t("usage.interval")),
-        interval,
-        button(t("usage.apply"), async () => {
-          const value = interval.valueAsNumber;
-          if (!Number.isSafeInteger(value) || value < 0 || value % 30)
-            throw Error(t("query.invalidInterval"));
-          await save({
-            usageQuery: { ...state.monitor.policy, intervalMinutes: value },
-          });
-        }),
-      );
+      row.append(element("label", t("usage.interval")), interval);
       content.append(row, element("p", t("usage.intervalHelp"), "muted"));
+      const jitterRow = element("div", null, "actions"),
+        jitter = element("input");
+      jitter.id = "query-jitter";
+      jitter.type = "number";
+      jitter.min = "0";
+      jitter.step = "1";
+      jitter.value = policy.jitterMinutes;
+      jitter.setAttribute("aria-label", t("usage.jitter"));
+      const updateMaximum = () => {
+        if (interval.valueAsNumber > 0) jitter.max = interval.value;
+        else jitter.removeAttribute("max");
+      };
+      interval.addEventListener("input", updateMaximum);
+      updateMaximum();
+      jitterRow.append(element("label", t("usage.jitter")), jitter);
+      const apply = button(t("usage.apply"), async () => {
+        const value = interval.valueAsNumber,
+          offset = jitter.valueAsNumber;
+        if (!Number.isSafeInteger(value) || value < 0)
+          throw Error(t("query.invalidInterval"));
+        if (
+          !Number.isSafeInteger(offset) ||
+          offset < 0 ||
+          (value > 0 && offset > value)
+        )
+          throw Error(t("query.invalidJitter"));
+        await save({
+          usageQuery: {
+            ...state.monitor.policy,
+            intervalMinutes: value,
+            jitterMinutes: offset,
+          },
+        });
+      });
+      apply.id = "save-query-schedule";
+      content.append(
+        jitterRow,
+        element("p", t("usage.jitterHelp"), "muted"),
+        apply,
+      );
     }
     if (view === "connections")
       content.append(element("p", t("connection.help"), "muted"));
@@ -282,7 +311,9 @@ function renderCards() {
           module.append(
             element(
               "small",
-              t("usage.resets", [date(data.resetAt)]) +
+              (data.countdownPaused
+                ? t("usage.timerPaused")
+                : t("usage.resets", [date(data.resetAt)])) +
                 " · " +
                 t("usage.timeLeft", [data.countdown]),
             ),

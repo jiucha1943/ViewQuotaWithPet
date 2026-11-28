@@ -27,8 +27,8 @@
   "usage.queryOnStartup": "启动时自动查询一次额度",
   "usage.startupHelp": "下次完整启动时生效；仍遵守冷却和认证暂停。",
   "usage.interval": "自动查询间隔（分钟）",
-  "usage.intervalHelp": "0 表示不定时查询；以 30 分钟递增，每周期随机偏移 ±5 分钟。",
-  "usage.apply": "应用间隔",
+  "usage.intervalHelp": "0 表示不定时查询；按整分钟设置，最小 1 分钟。",
+  "usage.apply": "应用查询设置",
   "usage.next": "下次自动查询：{0}",
   "usage.noPlan": "暂无自动查询计划",
   "usage.manualOnly": "仅手动查询",
@@ -77,5 +77,9 @@
   "common.openSettings": "打开设置",
   "query.error.unavailable": "当前额度来源不可用",
   "query.error.account-changed": "查询期间账号发生变化，请重新连接。",
-  "query.error.aborted": "查询已取消"
+  "query.error.aborted": "查询已取消",
+  "usage.jitter": "随机偏移上限（±分钟）",
+  "usage.jitterHelp": "每轮在正负上限内随机取值。0 表示不偏移；自动间隔大于 0 时，上限不得大于间隔。实际查询仍遵守至少 60 秒冷却。",
+  "usage.timerPaused": "额度已满，等待使用后开始计时",
+  "query.invalidJitter": "随机偏移必须为非负整数分钟；自动查询间隔大于 0 时，偏移上限不得大于间隔。"
 }

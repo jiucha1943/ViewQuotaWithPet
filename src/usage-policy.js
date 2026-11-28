@@ -1,16 +1,20 @@
 const { t } = require("./i18n");
 const { definitions } = require("./provider-definitions");
 const COOLDOWN_MS = 60000;
+const MAX_MINUTES = Math.floor(Number.MAX_SAFE_INTEGER / 60000);
+const validMinutes = (value) =>
+  Number.isSafeInteger(value) && value >= 0 && value <= MAX_MINUTES;
 function normalizePolicy(value = {}, providers = definitions) {
-  const minutes = value.intervalMinutes;
+  const minutes = validMinutes(value.intervalMinutes)
+    ? value.intervalMinutes
+    : 0;
+  const requestedJitter = validMinutes(value.jitterMinutes)
+    ? value.jitterMinutes
+    : 5;
   return {
-    intervalMinutes:
-      Number.isSafeInteger(minutes) &&
-      minutes >= 0 &&
-      minutes % 30 === 0 &&
-      minutes <= Math.floor(Number.MAX_SAFE_INTEGER / 60000)
-        ? minutes
-        : 0,
+    intervalMinutes: minutes,
+    jitterMinutes:
+      minutes > 0 ? Math.min(requestedJitter, minutes) : requestedJitter,
     queryOnStartup: value.queryOnStartup !== false,
     providers: Object.fromEntries(
       providers.map((p) => [
@@ -25,15 +29,21 @@ function normalizePolicy(value = {}, providers = definitions) {
 function validatePolicy(value, providers = definitions) {
   if (
     !value ||
-    !Number.isSafeInteger(value.intervalMinutes) ||
-    value.intervalMinutes < 0 ||
-    value.intervalMinutes % 30 !== 0 ||
-    value.intervalMinutes > Math.floor(Number.MAX_SAFE_INTEGER / 60000) ||
+    !validMinutes(value.intervalMinutes) ||
     typeof value.queryOnStartup !== "boolean" ||
     providers.some((p) => typeof value.providers?.[p.id] !== "boolean")
   )
     throw new Error(t("query.invalidPolicy"));
-  return normalizePolicy(value, providers);
+  const jitter =
+    value.jitterMinutes === undefined
+      ? Math.min(5, value.intervalMinutes || 5)
+      : value.jitterMinutes;
+  if (
+    !validMinutes(jitter) ||
+    (value.intervalMinutes > 0 && jitter > value.intervalMinutes)
+  )
+    throw new Error(t("query.invalidJitter"));
+  return normalizePolicy({ ...value, jitterMinutes: jitter }, providers);
 }
 class QueryError extends Error {
   constructor(kind, message, { retryAfterMs = 0 } = {}) {

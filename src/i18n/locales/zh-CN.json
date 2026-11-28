@@ -25,7 +25,7 @@
   "geminiWeb.browserSource": "已配对浏览器",
   "geminiWeb.unpaired": "尚未配对浏览器扩展，请在设置 → 连接中完成配对。",
   "geminiWeb.offline": "浏览器扩展连接不可用，请打开已配对的浏览器并稍候，再手动刷新。",
-  "query.invalidInterval": "请输入 0 或 30 的非负整数倍（分钟）。",
+  "query.invalidInterval": "请输入非负整数分钟，0 表示不自动定时查询。",
   "query.invalidPolicy": "查询设置无效，请重试。",
   "query.error.parse": "额度数据格式无法识别，或数据无效；请检查本地解析规则。",
   "query.error.auth": "登录无效或已过期，查询已暂停。请在官方客户端处理后重新连接。",

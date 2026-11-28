@@ -80,17 +80,24 @@
       percent > 100
     )
       return percent == null ? empty : { ...empty, status: "error" };
-    if (
-      reset == null ||
-      !Number.isFinite(duration) ||
-      duration <= 0 ||
-      reset - now > duration ||
-      !Number.isFinite(now)
-    )
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(now))
       return empty;
+    const fullAndPaused = () => ({
+      status: "ready",
+      remainingPercent: 100,
+      resetAt: null,
+      timePercent: 100,
+      countdown: countdown(duration),
+      countdownPaused: true,
+    });
+    // Full quota is a provider-declared idle display state, not an active deadline.
+    // Compare the source value before rounding (99.6% must keep counting).
+    if (definition.pauseWhenFull && percent === 100) return fullAndPaused();
+    if (reset == null || reset - now > duration) return empty;
     if (now >= reset && definition.resetMode !== "fixed") return empty;
     const cycles = now >= reset ? Math.floor((now - reset) / duration) + 1 : 0,
       deadline = reset + cycles * duration;
+    if (definition.pauseWhenFull && cycles > 0) return fullAndPaused();
     return {
       status: "ready",
       remainingPercent: cycles ? 100 : Math.round(percent),

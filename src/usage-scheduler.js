@@ -115,7 +115,9 @@ class UsageMonitor extends EventEmitter {
     const next = normalizePolicy(policy, this.loaders),
       previous = this.policy;
     this.policy = next;
-    let reschedule = next.intervalMinutes !== previous.intervalMinutes;
+    let reschedule =
+      next.intervalMinutes !== previous.intervalMinutes ||
+      next.jitterMinutes !== previous.jitterMinutes;
     for (const loader of this.loaders) {
       if (previous.providers[loader.id] === next.providers[loader.id]) continue;
       reschedule = true;
@@ -301,12 +303,18 @@ class UsageMonitor extends EventEmitter {
       )
     )
       return;
+    const span = this.policy.jitterMinutes * 60;
     const jitter =
       Math.floor(
-        Math.min(1 - Number.EPSILON, Math.max(0, this.random())) * 601,
-      ) - 300;
+        Math.min(1 - Number.EPSILON, Math.max(0, this.random())) *
+          (span * 2 + 1),
+      ) - span;
     this.nextAt =
-      this.now() + this.policy.intervalMinutes * 60000 + jitter * 1000;
+      this.now() +
+      Math.max(
+        COOLDOWN_MS,
+        this.policy.intervalMinutes * 60000 + jitter * 1000,
+      );
     const due = this.nextAt;
     const arm = () => {
       if (!this.running || this.nextAt !== due) return;

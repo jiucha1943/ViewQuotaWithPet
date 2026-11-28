@@ -26,7 +26,8 @@ class ProviderRegistry {
         !w.shortLabelKey ||
         !Number.isFinite(w.durationMs) ||
         w.durationMs <= 0 ||
-        !["fixed", "none"].includes(w.resetMode)
+        !["fixed", "none"].includes(w.resetMode) ||
+        (w.pauseWhenFull !== undefined && typeof w.pauseWhenFull !== "boolean")
       )
         throw Error("Invalid quota window");
       ids.add(w.id);

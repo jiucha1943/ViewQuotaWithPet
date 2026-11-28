@@ -101,10 +101,30 @@ async function run({
     );
     checks.push("settings lists exactly three registered providers");
     await win.webContents.executeJavaScript(
-      'document.querySelector("#query-interval").value="30";document.querySelector("#query-interval").parentElement.querySelector("button").click()',
+      'document.querySelector("#query-interval").value="30";document.querySelector("#save-query-schedule").click()',
     );
     await until(() => config.read().usageQuery.intervalMinutes === 30);
     checks.push("settings saves interval through trusted IPC");
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-interval").value="7";document.querySelector("#query-jitter").value="2";document.querySelector("#save-query-schedule").click()',
+    );
+    await until(
+      () =>
+        config.read().usageQuery.intervalMinutes === 7 &&
+        config.read().usageQuery.jitterMinutes === 2,
+    );
+    checks.push("whole-minute interval and custom jitter persist");
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-jitter").value="8";document.querySelector("#save-query-schedule").click()',
+    );
+    await until(async () =>
+      win.webContents.executeJavaScript(
+        'document.querySelector("#message").textContent.includes("偏移")',
+      ),
+    );
+    assert.equal(config.read().usageQuery.jitterMinutes, 2);
+    checks.push("offset larger than active interval is rejected");
+
     config.save({
       usageQuery: {
         ...runtime.monitor.policy,
@@ -129,6 +149,32 @@ async function run({
     assert.ok(text.includes("62%") && text.includes("38%"));
     checks.push(
       "mock quotas reach real settings renderer without removed providers",
+    );
+    for (const id of ["codex", "agy"]) {
+      const row = runtime.monitor.rows.get(id);
+      runtime.monitor.rows.set(id, {
+        ...row,
+        windows: row.windows.map((w) => ({
+          ...w,
+          remainingPercent: 100,
+          resetAt: null,
+        })),
+      });
+    }
+    runtime.monitor.publish();
+    await until(async () =>
+      win.webContents.executeJavaScript(
+        'document.body.textContent.includes("额度已满，等待使用后开始计时")',
+      ),
+    );
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'document.body.textContent.includes("Invalid Date")',
+      ),
+      false,
+    );
+    checks.push(
+      "full quota idle state renders without an invented reset timestamp",
     );
     await pause(100);
     fs.writeFileSync(
@@ -172,7 +218,7 @@ async function run({
     assert.ok(ticket.code);
     checks.push("isolated loopback bridge and pairing ticket available");
     assert.ok(runtime.monitor.snapshot().nextAt);
-    assert.equal(config.read().usageQuery.intervalMinutes, 30);
+    assert.equal(config.read().usageQuery.intervalMinutes, 7);
     checks.push("query completion schedules next query and settings persist");
     assert.deepEqual(errors, []);
     checks.push("no CSP or renderer errors observed");
