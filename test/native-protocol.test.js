@@ -5,7 +5,7 @@ const test = require("node:test"),
   { spawn } = require("node:child_process"),
   { createInterface } = require("node:readline");
 test(
-  "native UTF-8 pipe recovers after malformed state and accepts arbitrary provider/window IDs",
+  "native UTF-8 pipe recovers, supports arbitrary periods and switches between attached and topmost floating surfaces",
   { skip: process.platform !== "win32", timeout: 15000 },
   async () => {
     let source = fs.readFileSync(
@@ -13,6 +13,10 @@ test(
       "utf8",
     );
     source = source
+      .replace(
+        "widget = new QuotaTaskbar(parent, wantFloating);",
+        "widget = new QuotaTaskbar(parent, wantFloating); widget.SuppressShowing=true;",
+      )
       .replace(
         'IntPtr parent = FindWindow("Shell_TrayWnd", null);',
         "IntPtr parent = TestParent;",
@@ -87,6 +91,43 @@ test(
           "\n",
       );
       await until(() => events.slice(count).some((e) => e.type === "attached"));
+      let after = events.length;
+      child.stdin.write(
+        JSON.stringify({
+          ...state([row(1), row(2)]),
+          mode: "floating",
+          floatingPosition: { x: 100, y: 100 },
+        }) + "\n",
+      );
+      await until(() =>
+        events.slice(after).some((e) => e.type === "attached" && e.floating),
+      );
+      const floating = events
+        .slice(after)
+        .find((e) => e.type === "attached" && e.floating);
+      assert.equal(floating.attached, false);
+      assert.equal(floating.child, false);
+      assert.equal(floating.parent, 0);
+      assert.equal(floating.topmost, true);
+      assert.equal(floating.noActivate, true);
+      assert.equal(floating.layout, "full");
+      assert.equal(floating.rendered, true);
+      assert.equal(floating.visible, false);
+      after = events.length;
+      child.stdin.write(
+        JSON.stringify({ ...state([row(1)]), mode: "compact" }) + "\n",
+      );
+      await until(() =>
+        events.slice(after).some((e) => e.attached && e.layout === "compact"),
+      );
+      assert.ok(events.slice(after).some((e) => e.child && !e.floating));
+      after = events.length;
+      child.stdin.write(
+        JSON.stringify({ ...state([row(1)]), mode: "invalid" }) + "\n",
+      );
+      await until(() =>
+        events.slice(after).some((e) => e.type === "input-error"),
+      );
       assert.equal(diagnostics, "");
     } finally {
       child.stdin.end();

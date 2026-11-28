@@ -6,6 +6,13 @@ $quotaTestParent = New-Object Windows.Forms.Form
 $quotaTestParent.ClientSize = New-Object Drawing.Size(1200,40)
 $quotaTestWidget = New-Object QuotaTaskbar($quotaTestParent.Handle)
 $quotaTestParent.Controls.Add($quotaTestWidget)
+$quotaTaskbarHandle = $quotaTestWidget.Handle
+$quotaFloatWidget = New-Object QuotaTaskbar([IntPtr]::Zero,$true)
+$quotaFloatWidget.SuppressShowing = $true
+$quotaFloatHandle = $quotaFloatWidget.Handle
+$quotaSavedWriter = [Console]::Out
+$quotaCapturedWriter = New-Object IO.StringWriter
+[Console]::SetOut($quotaCapturedWriter)
 try {
   $quotaTestRows = New-Object 'Collections.Generic.List[QuotaTaskbar+Row]'
   foreach ($quotaTestGroup in 1..4) {
@@ -28,20 +35,70 @@ try {
   }
   $quotaTestState = New-Object QuotaTaskbar+State
   $quotaTestState.rows = $quotaTestRows.ToArray()
-  $quotaTestWidget.UpdateState($quotaTestState)
-  foreach ($quotaTestScale in @(1,1.5,2)) {
-    $quotaTestWidget.RenderScale = $quotaTestScale
+  $quotaRenderCount = 0
+  foreach ($quotaMode in @('full','compact','floating')) {
+    $quotaTestState.mode = $quotaMode
+    $quotaSurface = if ($quotaMode -eq 'floating') { $quotaFloatWidget } else { $quotaTestWidget }
+    $quotaSurface.UpdateState($quotaTestState)
+    if ($quotaMode -eq 'compact' -and $quotaSurface.CurrentLayout -ne 'compact') { throw 'Compact surface did not select compact layout' }
+    if ($quotaMode -eq 'full' -and $quotaSurface.CurrentLayout -ne 'full') { throw 'Full surface did not select full layout' }
+  foreach ($quotaTestScale in @(1,1.25,1.5,1.75,2)) {
+    $quotaSurface.RenderScale = $quotaTestScale
     foreach ($quotaTestLight in @($false,$true)) {
-      $quotaTestWidget.LightTheme = $quotaTestLight
-      foreach ($quotaTestWidth in @(944,804,128)) {
-        $quotaTestBitmap = $quotaTestWidget.RenderSurface([int]($quotaTestWidth*$quotaTestScale),[int](40*$quotaTestScale))
+      $quotaSurface.LightTheme = $quotaTestLight
+        $quotaTestWidth = $quotaSurface.LogicalWidth($quotaMode -eq 'compact')
+        $quotaTestBitmap = $quotaSurface.RenderSurface([int]($quotaTestWidth*$quotaTestScale),[int](40*$quotaTestScale))
         try {
           if ($quotaTestBitmap.Width -ne [int]($quotaTestWidth*$quotaTestScale)) { throw 'Unexpected render size' }
-          $quotaTestBitmap.Save((Join-Path $quotaTestOutput "dynamic-$quotaTestWidth-$quotaTestScale-$quotaTestLight.png"),[Drawing.Imaging.ImageFormat]::Png)
+          $quotaTestBitmap.Save((Join-Path $quotaTestOutput "dynamic-$quotaMode-$quotaTestScale-$quotaTestLight.png"),[Drawing.Imaging.ImageFormat]::Png)
+          $quotaRenderCount++
         } finally { $quotaTestBitmap.Dispose() }
-      }
     }
   }
+  }
+  if ([QuotaTaskbar]::SelectLayout('auto',588,1176) -ne 'full') { throw 'Half-width equality must remain full' }
+  if ([QuotaTaskbar]::SelectLayout('auto',588,1175) -ne 'compact') { throw 'Half-width boundary did not select compact' }
+  if ([QuotaTaskbar]::SelectLayout('full',588,700) -ne 'full') { throw 'Manual full was overridden' }
+  if ([QuotaTaskbar]::SelectLayout('compact',588,3000) -ne 'compact') { throw 'Manual compact was overridden' }
+  if ([QuotaTaskbar]::SelectLayout('floating',588,100) -ne 'full') { throw 'Floating must stay full' }
+  foreach ($quotaBudget in @(100,500,1175,1176,3000)) { if ([QuotaTaskbar]::SelectLayout('auto',588,$quotaBudget) -eq 'floating') { throw 'Auto entered floating' } }
+  $quotaAutoState = New-Object QuotaTaskbar+State
+  $quotaAutoState.rows = @($quotaTestRows[1],$quotaTestRows[2])
+  $quotaAutoState.mode = 'auto'; $quotaTestWidget.RenderScale = 1
+  $quotaTestParent.ClientSize = New-Object Drawing.Size(392,40)
+  $quotaTestWidget.UpdateState($quotaAutoState)
+  if ($quotaTestWidget.CurrentLayout -ne 'full') { throw 'Native positioning did not retain full at half-width equality' }
+  $quotaTestParent.ClientSize = New-Object Drawing.Size(391,40)
+  $quotaTestWidget.Position()
+  if ($quotaTestWidget.CurrentLayout -ne 'compact') { throw 'Native positioning did not switch when half-width was exceeded' }
+  $quotaClamp = [QuotaTaskbar]::ClampFloating((New-Object Drawing.Point(-500,1500)),(New-Object Drawing.Size(588,40)),(New-Object Drawing.Rectangle(0,0,1000,700)))
+  if ($quotaClamp.X -ne 0 -or $quotaClamp.Y -ne 660) { throw 'Offscreen position was not clamped' }
+  $quotaFloatState = New-Object QuotaTaskbar+State
+  $quotaFloatState.mode = 'floating'; $quotaFloatState.rows = $quotaTestRows.ToArray()
+  $quotaFloatState.floatingPosition = New-Object QuotaTaskbar+Placement
+  $quotaFloatState.floatingPosition.x = 100; $quotaFloatState.floatingPosition.y = 100
+  $quotaFloatWidget.UpdateState($quotaFloatState)
+  $quotaBeforeDrag = $quotaFloatWidget.Size
+  $quotaStartMessages = $quotaCapturedWriter.ToString().Length
+  $quotaFloatWidget.PointerDown((New-Object Drawing.Point(100,100)))
+  foreach ($quotaStep in 1..200) { $quotaFloatWidget.PointerMove((New-Object Drawing.Point((100+$quotaStep),(100+($quotaStep%20))))); if ($quotaFloatWidget.Size -ne $quotaBeforeDrag) { throw 'Floating drag changed size' } }
+  $quotaFloatWidget.PointerUp([Windows.Forms.MouseButtons]::Left,(New-Object Drawing.Point(300,100)))
+  $quotaDragMessages = $quotaCapturedWriter.ToString().Substring($quotaStartMessages)
+  if ($quotaDragMessages -match '"type":"click"' -or $quotaDragMessages -notmatch '"type":"position"') { throw 'Drag must save position without querying' }
+  $quotaDraggedPosition = $quotaFloatWidget.Location
+  $quotaFloatWidget.UpdateState($quotaFloatState)
+  if ($quotaFloatWidget.Location -ne $quotaDraggedPosition) { throw 'Quota update reset dragged position' }
+  $quotaStartMessages = $quotaCapturedWriter.ToString().Length
+  $quotaFloatWidget.PointerDown((New-Object Drawing.Point(100,100)))
+  $quotaFloatWidget.PointerUp([Windows.Forms.MouseButtons]::Left,(New-Object Drawing.Point(100,100)))
+  $quotaFloatWidget.PointerUp([Windows.Forms.MouseButtons]::Right,(New-Object Drawing.Point(100,100)))
+  $quotaClickMessages = $quotaCapturedWriter.ToString().Substring($quotaStartMessages)
+  if ($quotaClickMessages -notmatch '"type":"click"' -or $quotaClickMessages -notmatch '"type":"contextmenu"') { throw 'Floating click interactions missing' }
+  $quotaFloatWidget.PointerDown((New-Object Drawing.Point(100,100)))
+  $quotaFloatWidget.PointerMove((New-Object Drawing.Point(10000,10000)))
+  $quotaFloatWidget.PointerUp([Windows.Forms.MouseButtons]::Left,(New-Object Drawing.Point(10000,10000)))
+  $quotaArea = [Windows.Forms.Screen]::FromRectangle($quotaFloatWidget.Bounds).WorkingArea
+  if (-not $quotaArea.Contains($quotaFloatWidget.Bounds)) { throw 'Drop outside displays did not restore visible bounds' }
   $quotaTestRect = New-Object Drawing.RectangleF(0,0,24,24)
   $quotaTestPath = [QuotaTaskbar]::QuotaPath($quotaTestRect,5)
   try {
@@ -51,5 +108,6 @@ try {
     $quotaTestEmpty = [QuotaTaskbar]::RemainingPoints($quotaTestPath,0)
     if ($quotaTestEmpty.Length -ne 1) { throw 'Empty quota must have no foreground' }
   } finally { $quotaTestPath.Dispose() }
-  Write-Output 'PASS: native C# compiled; 4 providers / 10 arbitrary windows; 18 renders; DPI 100/150/200%; dark/light; normal/compact/collapsed; quota path.'
-} finally { $quotaTestWidget.Dispose(); $quotaTestParent.Dispose() }
+  [Console]::SetOut($quotaSavedWriter)
+  Write-Output "PASS: native C#; 4 providers / 10 windows; $quotaRenderCount renders; DPI 100/125/150/175/200%; dark/light; full/compact/floating; half-width boundary; 200 drag moves; no drag query; position preservation; clicks; quota path."
+} finally { [Console]::SetOut($quotaSavedWriter); $quotaCapturedWriter.Dispose(); $quotaFloatWidget.Dispose(); $quotaTestWidget.Dispose(); $quotaTestParent.Dispose() }

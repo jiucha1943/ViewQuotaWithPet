@@ -89,6 +89,26 @@ function showView() {
       accept: update,
     });
   } else if (view === "general") {
+    const quotaMode = element("select");
+    quotaMode.id = "quota-display-mode";
+    for (const mode of ["auto", "full", "compact", "floating"]) {
+      const option = element("option", t("taskbar.mode." + mode));
+      option.value = mode;
+      quotaMode.append(option);
+    }
+    quotaMode.value = state.settings.quotaDisplay.mode;
+    quotaMode.addEventListener(
+      "change",
+      () =>
+        void run(() =>
+          save({
+            quotaDisplay: {
+              ...state.settings.quotaDisplay,
+              mode: quotaMode.value,
+            },
+          }),
+        ),
+    );
     const language = element("select");
     for (const [value, key] of [
       ["system", "settings.system"],
@@ -103,6 +123,10 @@ function showView() {
       "change",
       () => void run(() => save({ locale: language.value })),
     );
+    const quotaVisible = checkbox(state.settings.taskbarUsageVisible, (value) =>
+      save({ taskbarUsageVisible: value }),
+    );
+    quotaVisible.id = "quota-component-visible";
     content.append(
       control(t("settings.language"), t("settings.languageHelp"), language),
       control(
@@ -112,13 +136,8 @@ function showView() {
           save({ openAtLogin: value }),
         ),
       ),
-      control(
-        t("app.showBar"),
-        null,
-        checkbox(state.settings.taskbarUsageVisible, (value) =>
-          save({ taskbarUsageVisible: value }),
-        ),
-      ),
+      control(t("app.showBar"), null, quotaVisible),
+      control(t("settings.quotaMode"), t("settings.quotaModeHelp"), quotaMode),
     );
   } else {
     if (view === "usage") {
@@ -380,6 +399,10 @@ function update(value) {
   state = value;
   localeData = value.i18n;
   $("#version").textContent = t("app.version", [value.version]);
+  const quotaMode = $("#quota-display-mode");
+  if (quotaMode) quotaMode.value = value.settings.quotaDisplay.mode;
+  const quotaVisible = $("#quota-component-visible");
+  if (quotaVisible) quotaVisible.checked = value.settings.taskbarUsageVisible;
   if (view === "pets") window.petSettings?.update(value);
   renderCards();
   renderSchedule();

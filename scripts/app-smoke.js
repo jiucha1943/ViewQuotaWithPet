@@ -66,6 +66,11 @@ async function run({
         ),
       );
       assert.equal(config.read().pet.selectedId, "nappy-owl");
+      assert.equal(config.read().quotaDisplay.mode, "floating");
+      assert.deepEqual(config.read().quotaDisplay.floatingPosition, {
+        x: 100,
+        y: 100,
+      });
       assert.equal(pets.player.pack.id, "nappy-owl");
       assert.equal(
         await petWin.webContents.executeJavaScript(
@@ -75,6 +80,9 @@ async function run({
       );
       checks.push(
         "real app restart restores imported Nappy Owl and renders its managed copy",
+      );
+      checks.push(
+        "explicit floating mode and saved position survive an actual app restart",
       );
       openSettings("pets");
       await until(
@@ -312,6 +320,55 @@ async function run({
       ),
     );
     checks.push("general settings and localization render");
+    await until(() =>
+      win.webContents.executeJavaScript(
+        "document.querySelector('#quota-display-mode')?.options.length===4",
+      ),
+    );
+    const attempts = runtime.monitor
+      .snapshot()
+      .providers.map((p) => p.lastAttempt);
+    for (const mode of ["compact", "floating", "full", "auto"]) {
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#quota-display-mode').value=${JSON.stringify(mode)};document.querySelector('#quota-display-mode').dispatchEvent(new Event('change'));`,
+      );
+      await until(() => config.read().quotaDisplay.mode === mode);
+    }
+    assert.deepEqual(
+      runtime.monitor.snapshot().providers.map((p) => p.lastAttempt),
+      attempts,
+    );
+    assert.equal(
+      require("../src/config").createConfig(app.getPath("userData")).read()
+        .quotaDisplay.mode,
+      "auto",
+    );
+    checks.push(
+      "four quota display modes save through settings without additional quota requests",
+    );
+    const area = require("electron").screen.getPrimaryDisplay().workArea;
+    const anchor = {
+      x: area.x + area.width - 100,
+      y: area.y + 12,
+      width: 90,
+      height: 40,
+    };
+    openPopup(anchor);
+    const detail = getWindows().popup.getBounds();
+    assert.ok(
+      detail.x >= area.x - 2 &&
+        detail.x + detail.width <= area.x + area.width + 2 &&
+        detail.y >= area.y - 2 &&
+        detail.y + detail.height <= area.y + area.height + 2,
+    );
+    if (area.height >= 714) assert.ok(detail.y >= anchor.y + anchor.height);
+    assert.deepEqual(
+      runtime.monitor.snapshot().providers.map((p) => p.lastAttempt),
+      attempts,
+    );
+    checks.push(
+      "details open next to a floating anchor inside the work area without querying",
+    );
     await bridge.start();
     const ticket = await bridge.beginPairing();
     assert.equal(ticket.port, bridge.port);
@@ -505,6 +562,9 @@ async function run({
       fs.writeFileSync(
         path.join(process.env.VIEWQUOTA_HOME, "pet-restart.json"),
         JSON.stringify({ sha256 }),
+      );
+      await win.webContents.executeJavaScript(
+        "window.quotaApp.save({quotaDisplay:{mode:'floating',floatingPosition:{x:100,y:100}}})",
       );
       fs.writeFileSync(
         path.join(output, "pets-nappy-owl.png"),

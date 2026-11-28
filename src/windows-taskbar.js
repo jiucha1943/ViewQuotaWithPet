@@ -4,6 +4,7 @@ const fs = require("node:fs"),
   { createInterface } = require("node:readline");
 const { display } = require("./quota"),
   { t } = require("./i18n");
+const { normalizeDisplay, validateDisplay } = require("./quota-display");
 function taskbarRows(snapshot, definitions, now = Date.now()) {
   return definitions.flatMap((def) => {
     const row = snapshot?.providers?.find((p) => p.id === def.id);
@@ -52,6 +53,8 @@ function createTaskbar({
   onContextMenu = () => {},
   onStatus = () => {},
   visible = true,
+  display: displayOptions,
+  onFloatingPosition = () => {},
   spawnProcess = spawn,
   now = Date.now,
   platform = process.platform,
@@ -64,6 +67,7 @@ function createTaskbar({
     last = "",
     failures = 0;
   const state = {
+    ...normalizeDisplay(displayOptions),
     visible,
     offset: 0,
     rows: [],
@@ -74,6 +78,9 @@ function createTaskbar({
       loading: t("taskbar.loading"),
     },
   };
+  state.strings.hint = t(
+    state.mode === "floating" ? "taskbar.floatingHint" : "taskbar.hint",
+  );
   function send() {
     if (child?.stdin.writable) child.stdin.write(JSON.stringify(state) + "\n");
   }
@@ -117,10 +124,26 @@ function createTaskbar({
           onStatus("input-error");
           return;
         }
-        if (!e.attached) return;
+        const floating =
+          state.mode === "floating" &&
+          e.floating === true &&
+          e.parent === 0 &&
+          e.child === false;
+        if (!(state.mode !== "floating" && e.attached) && !floating) return;
+        if (
+          e.type === "position" &&
+          floating &&
+          [e.x, e.y].every(
+            (n) => Number.isSafeInteger(n) && Math.abs(n) <= 100000,
+          )
+        ) {
+          const position = { x: e.x, y: e.y };
+          state.floatingPosition = position;
+          onFloatingPosition(position);
+        }
         if (e.type === "attached") {
           failures = 0;
-          onStatus("attached");
+          onStatus(floating ? "floating" : "attached");
         }
         if (e.type === "click") onClick();
         if (
@@ -167,6 +190,13 @@ function createTaskbar({
         tick();
         launch();
       }
+    },
+    setDisplay(value) {
+      Object.assign(state, validateDisplay(value));
+      state.strings.hint = t(
+        state.mode === "floating" ? "taskbar.floatingHint" : "taskbar.hint",
+      );
+      send();
     },
     dispose() {
       stopped = true;

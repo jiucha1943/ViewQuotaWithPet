@@ -20,6 +20,7 @@ const { GeminiWebBridge } = require("./gemini-web-bridge"),
   { validatePolicy } = require("./usage-policy");
 const { PetHost } = require("./pets/host"),
   { validatePet } = require("./pets/config");
+const { validateDisplay, modes: displayModes } = require("./quota-display");
 app.setName("ViewQuotaWithPet");
 app.setAppUserModelId("app.viewquotawithpet.desktop");
 if (process.env.VIEWQUOTA_HOME)
@@ -160,7 +161,17 @@ function openPopup(anchor) {
       ),
     ),
     y: Math.round(
-      Math.max(area.y, (anchor ? anchor.y : area.y + area.height) - height - 8),
+      Math.max(
+        area.y,
+        Math.min(
+          area.y + area.height - height,
+          anchor &&
+            anchor.y - height - 8 < area.y &&
+            anchor.y + anchor.height + height + 8 <= area.y + area.height
+            ? anchor.y + anchor.height + 8
+            : (anchor ? anchor.y : area.y + area.height) - height - 8,
+        ),
+      ),
     ),
   };
   if (popup && !popup.isDestroyed() && popup.isVisible()) {
@@ -189,7 +200,9 @@ function openPopup(anchor) {
       popup = null;
     });
   } else {
+    popup.setResizable(true);
     popup.setBounds(bounds);
+    popup.setResizable(false);
     if (!smoke) {
       popup.show();
       popup.focus();
@@ -218,6 +231,21 @@ function refreshTray() {
           taskbar?.setVisible(item.checked);
           publish();
         },
+      },
+      {
+        label: t("settings.quotaMode"),
+        submenu: displayModes.map((mode) => ({
+          label: t("taskbar.mode." + mode),
+          type: "radio",
+          checked: config.read().quotaDisplay.mode === mode,
+          click: () => {
+            const value = { ...config.read().quotaDisplay, mode };
+            config.save({ quotaDisplay: value });
+            taskbar?.setDisplay(value);
+            refreshTray();
+            publish();
+          },
+        })),
       },
       { type: "separator" },
       { label: t("app.quit"), click: () => app.quit() },
@@ -273,6 +301,7 @@ async function start() {
             "taskbarUsageVisible",
             "usageQuery",
             "pet",
+            "quotaDisplay",
           ].includes(key),
       )
     )
@@ -287,6 +316,13 @@ async function start() {
         throw Error(t("common.invalid"));
     if (patch.usageQuery !== undefined)
       patch.usageQuery = validatePolicy(patch.usageQuery, registry.adapters);
+    if (patch.quotaDisplay !== undefined) {
+      try {
+        patch.quotaDisplay = validateDisplay(patch.quotaDisplay);
+      } catch (e) {
+        throw Error(t(e.message));
+      }
+    }
     if (patch.pet !== undefined) {
       try {
         patch.pet = validatePet(patch.pet);
@@ -308,6 +344,7 @@ async function start() {
     if (patch.locale) setLocale(patch.locale);
     if (patch.usageQuery) runtime.monitor.configure(patch.usageQuery);
     if (patch.pet) pets.apply(patch.pet);
+    if (patch.quotaDisplay) taskbar?.setDisplay(patch.quotaDisplay);
     if (patch.taskbarUsageVisible !== undefined)
       taskbar?.setVisible(patch.taskbarUsageVisible);
     refreshTray();
@@ -386,6 +423,16 @@ async function start() {
     taskbar = createTaskbar({
       definitions: registry.definitions(),
       visible: config.read().taskbarUsageVisible,
+      display: config.read().quotaDisplay,
+      onFloatingPosition: (position) => {
+        config.save({
+          quotaDisplay: {
+            ...config.read().quotaDisplay,
+            floatingPosition: position,
+          },
+        });
+        publish();
+      },
       onClick: () => void runtime.monitor.refresh({ source: "manual" }),
       onContextMenu: (rect) =>
         openPopup(

@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-// A child of Explorer's taskbar, never a floating/topmost desktop window.
+// One native surface: an Explorer taskbar child, or a manually selected floating window.
 // Layered rendering adapted from RHPLUSSEUNG/codex-usage-monitor and
 // upstream-ray/codex-usage-monitor. See THIRD_PARTY_NOTICES.md.
 public sealed class QuotaTaskbar : Form {
@@ -26,6 +26,7 @@ public sealed class QuotaTaskbar : Form {
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
   [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
   [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
@@ -42,9 +43,16 @@ public sealed class QuotaTaskbar : Form {
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
   public class Row { public string label; public string providerId; public string period; public string windowLabel; public string iconKind; public string iconText; public string iconColor; public string darkIcon; public string lightIcon; public double? remainingPercent; public double? timePercent; public string countdown; public bool stale; public bool parseError; public bool loading; }
   public class Labels { public string hint = "ViewQuotaWithPet limits"; public string remaining = "{0}% remaining"; public string unavailable = "Unavailable"; public string stale = " (previous reading)"; public string loading = "Querying…"; }
-  public class State { public bool visible = true; public int offset; public string icon; public Row[] rows = new Row[0]; public Labels strings = new Labels(); }
+  public class Placement { public int x; public int y; }
+  public class State { public bool visible = true; public int offset; public string mode = "auto"; public Placement floatingPosition; public string icon; public Row[] rows = new Row[0]; public Labels strings = new Labels(); }
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
   readonly IntPtr taskbar;
+  public bool IsFloating { get; private set; }
+  public bool SuppressShowing { get; set; }
+  public string CurrentLayout { get; private set; }
+  Point? floatingLocation;
+  Point pointerOrigin, windowOrigin;
+  bool pointerHeld, dragged;
   State state = new State();
   Image picture;
   readonly Dictionary<string, Image> icons = new Dictionary<string, Image>();
@@ -62,20 +70,22 @@ public sealed class QuotaTaskbar : Form {
   public float RenderScale { get; set; }
   uint observedDpi;
   float Scale(int height) { return Math.Min(RenderScale, height / 40f); }
-  public QuotaTaskbar(IntPtr parent) {
+  public QuotaTaskbar(IntPtr parent) : this(parent, false) { }
+  public QuotaTaskbar(IntPtr parent, bool floating) {
     taskbar = parent;
-    try { observedDpi = GetDpiForWindow(parent); RenderScale = observedDpi / 96f; } catch { RenderScale = 1f; }
+    IsFloating = floating; CurrentLayout = "full";
+    try { observedDpi = GetDpiForWindow(floating ? IntPtr.Zero : parent); RenderScale = observedDpi / 96f; } catch { RenderScale = 1f; }
     if (RenderScale <= 0) RenderScale = 1f;
     Text = "ViewQuotaWithPet taskbar usage";
     AccessibleName = state.strings.hint;
     FormBorderStyle = FormBorderStyle.None;
-    TopLevel = false;
+    TopLevel = floating;
     ShowInTaskbar = false;
     AutoScaleMode = AutoScaleMode.None;
     Cursor = Cursors.Hand;
     animationTimer.Interval = 33;
     animationTimer.Tick += delegate {
-      if (!state.visible || !IsHandleCreated || !IsWindow(taskbar) || GetParent(Handle) != taskbar) { animationTimer.Stop(); return; }
+      if (!state.visible || !IsHandleCreated || (!IsFloating && (!IsWindow(taskbar) || GetParent(Handle) != taskbar))) { animationTimer.Stop(); return; }
       // Publish a new surface only; layout, theme and taskbar discovery stay on the 500ms loop.
       Rendered = Present(renderedWidth, renderedHeight);
       needsRender = !Rendered;
@@ -83,15 +93,18 @@ public sealed class QuotaTaskbar : Form {
     };
     MouseEnter += delegate { hover = true; needsRender = true; Position(); };
     MouseLeave += delegate { hover = false; needsRender = true; Position(); };
-    MouseUp += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Emit("click"); else if (e.Button == MouseButtons.Right) Emit("contextmenu"); };
+    MouseDown += delegate(object sender, MouseEventArgs e) { if (IsFloating && e.Button == MouseButtons.Left) { PointerDown(Cursor.Position); Capture=true; } };
+    MouseMove += delegate { if (IsFloating) PointerMove(Cursor.Position); };
+    MouseUp += delegate(object sender, MouseEventArgs e) { PointerUp(e.Button,Cursor.Position); Capture=false; };
+    MouseCaptureChanged += delegate { if (!Capture) pointerHeld=false; };
   }
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams {
     get {
       CreateParams cp = base.CreateParams;
-      cp.Parent = taskbar;
-      cp.Style = 0x40000000 | 0x04000000; // WS_CHILD | WS_CLIPSIBLINGS
-      cp.ExStyle = 0x08000000 | 0x00000080 | 0x00080000; // NOACTIVATE | TOOLWINDOW | LAYERED
+      cp.Parent = IsFloating ? IntPtr.Zero : taskbar;
+      cp.Style = IsFloating ? unchecked((int)0x80000000) : 0x40000000 | 0x04000000;
+      cp.ExStyle = 0x08000000 | 0x00000080 | 0x00080000 | (IsFloating ? 0x8 : 0); // NOACTIVATE | TOOLWINDOW | LAYERED | optional TOPMOST
       return cp;
     }
   }
@@ -102,7 +115,9 @@ public sealed class QuotaTaskbar : Form {
   }
   void Emit(string type) {
     Rect r; GetWindowRect(Handle, out r);
-    Console.WriteLine(Json.Serialize(new { type = type, attached = GetParent(Handle) == taskbar,
+    Console.WriteLine(Json.Serialize(new { type = type, attached = !IsFloating && GetParent(Handle) == taskbar,
+      floating = IsFloating, layout = CurrentLayout,
+      topmost=(GetWindowLong(Handle,-20)&0x8)!=0, noActivate=(GetWindowLong(Handle,-20)&0x08000000)!=0,
       visible = IsWindowVisible(Handle), child = (GetWindowLong(Handle, -16) & 0x40000000) != 0,
       rendered = Rendered, renderError = RenderError,
       hwnd = Handle.ToInt64(), parent = taskbar.ToInt64(), x = r.Left, y = r.Top,
@@ -110,6 +125,7 @@ public sealed class QuotaTaskbar : Form {
     Console.Out.Flush();
   }
   public void UpdateState(State next) {
+    if (IsFloating && !SamePlacement(state.floatingPosition,next.floatingPosition)) floatingLocation=next.floatingPosition==null ? (Point?)null : new Point(next.floatingPosition.x,next.floatingPosition.y);
     state = next;
     HashSet<string> needed = new HashSet<string>();
     foreach (Row row in next.rows) foreach (string data in new string[] {row.darkIcon,row.lightIcon}) if (!String.IsNullOrEmpty(data)) needed.Add(data);
@@ -129,13 +145,65 @@ public sealed class QuotaTaskbar : Form {
     needsRender = true;
     Position();
   }
+  static bool SamePlacement(Placement a, Placement b) { return a==null ? b==null : b!=null && a.x==b.x && a.y==b.y; }
+  public void PointerDown(Point point) { if(!IsFloating)return;pointerHeld=true;dragged=false;pointerOrigin=point;windowOrigin=Location; }
+  public void PointerMove(Point point) {
+    if(!IsFloating || !pointerHeld)return;
+    int dx=point.X-pointerOrigin.X,dy=point.Y-pointerOrigin.Y;
+    if(!dragged && Math.Abs(dx)<SystemInformation.DragSize.Width && Math.Abs(dy)<SystemInformation.DragSize.Height)return;
+    dragged=true;floatingLocation=new Point(windowOrigin.X+dx,windowOrigin.Y+dy);Position();
+  }
+  public void PointerUp(MouseButtons button, Point point) {
+    if(IsFloating && button==MouseButtons.Left) {
+      if(!pointerHeld)return;PointerMove(point);pointerHeld=false;
+      if(dragged){Position();Emit("position");return;}
+    }
+    if(button==MouseButtons.Left)Emit("click");else if(button==MouseButtons.Right)Emit("contextmenu");
+  }
   List<List<Row>> Groups() {
     List<List<Row>> groups=new List<List<Row>>();
     foreach (Row row in state.rows) { if (groups.Count==0 || groups[groups.Count-1][0].providerId!=row.providerId) groups.Add(new List<Row>()); groups[groups.Count-1].Add(row); }
     return groups;
   }
-  float LogicalWidth(bool compact) { float width=0; foreach (List<Row> group in Groups()) width+=(compact?28:36)+group.Count*(compact?66:80); return Math.Max(120,width); }
+  // The floating border is inset by one physical pixel. Match the four-DIP
+  // divider-to-icon gap by shifting the content two DIPs plus that border inset.
+  float FloatingLeadingInset(float scale) { return IsFloating && state.rows.Length>0 ? 2f+1f/Math.Max(.01f,scale) : 0; }
+  public float LogicalWidth(bool compact) { float width=0; foreach (List<Row> group in Groups()) width+=compact ? 24+70*((group.Count+1)/2) : 36+group.Count*80; return Math.Max(120,width)+FloatingLeadingInset(RenderScale); }
+  public static string SelectLayout(string mode, int fullWidth, int available) { return mode=="compact" || (mode=="auto" && (long)fullWidth*2>available) ? "compact" : "full"; }
+  public static Rectangle ClampFloating(Point point, Size size, Rectangle area) {
+    int width=Math.Max(1,Math.Min(size.Width,area.Width)),height=Math.Max(1,Math.Min(size.Height,area.Height));
+    return new Rectangle(Math.Max(area.Left,Math.Min(point.X,area.Right-width)),Math.Max(area.Top,Math.Min(point.Y,area.Bottom-height)),width,height);
+  }
+  void PlaceFloating() {
+    bool light=ReadLightTheme();if(light!=lightTheme){lightTheme=light;needsRender=true;}
+    uint dpi;try { dpi=GetDpiForWindow(Handle); }catch{dpi=96;}
+    if(dpi>0 && observedDpi!=dpi){observedDpi=dpi;RenderScale=dpi/96f;needsRender=true;}
+    float scale=RenderScale;
+    Size size=new Size((int)Math.Ceiling(LogicalWidth(false)*scale),(int)Math.Ceiling(40*scale));
+    Rectangle primary=Screen.PrimaryScreen.WorkingArea;
+    Point point=floatingLocation ?? new Point(primary.Right-size.Width-(int)(16*scale),primary.Bottom-size.Height-(int)(16*scale));
+    Rectangle area=Screen.FromPoint(point).WorkingArea;
+    Size boundedSize=new Size(Math.Min(size.Width,area.Width),Math.Min(size.Height,area.Height));
+    Rectangle bounds=pointerHeld && dragged ? new Rectangle(point,boundedSize) : ClampFloating(point,size,area);
+    bool positionChanged=!floatingLocation.HasValue || floatingLocation.Value!=bounds.Location;
+    floatingLocation=bounds.Location;CurrentLayout="full";
+    bool show=state.visible && !SuppressShowing;
+    SetWindowPos(Handle,new IntPtr(-1),bounds.X,bounds.Y,bounds.Width,bounds.Height,0x0010u|(show?0x0040u:0x0080u));
+    PresentIfNeeded(state.visible,bounds.Width,bounds.Height);
+    if(positionChanged && !pointerHeld)Emit("position");
+    ReportPosition(state.visible,bounds.Width,bounds.Width,bounds.Height);
+  }
+  void PresentIfNeeded(bool show,int width,int height) {
+    if(show && (needsRender || width!=renderedWidth || height!=renderedHeight)) { Rendered=Present(width,height);needsRender=!Rendered;renderedWidth=width;renderedHeight=height; }
+    bool loading=false;foreach(Row row in state.rows)if(row.loading){loading=true;break;}
+    if(show && loading && Rendered)animationTimer.Start();else animationTimer.Stop();
+  }
+  void ReportPosition(bool show,int available,int width,int height) {
+    string currentState=show+":"+available+":"+width+":"+height+":"+Rendered+":"+RenderError+":"+CurrentLayout+":"+IsFloating;
+    if(reportedState!=currentState){reportedState=currentState;Emit("attached");}
+  }
   public void Position() {
+    if(IsFloating){if(IsHandleCreated)PlaceFloating();return;}
     if (!IsWindow(taskbar) || !IsHandleCreated || GetParent(Handle) != taskbar) { animationTimer.Stop(); Hide(); return; }
     Rect tr, client; GetWindowRect(taskbar, out tr); GetClientRect(taskbar, out client);
     int height = client.Bottom, available = client.Right;
@@ -146,27 +214,19 @@ public sealed class QuotaTaskbar : Form {
     Rect nr;
     if (notify != IntPtr.Zero && GetWindowRect(notify, out nr)) available = Math.Max(0, nr.Left - tr.Left);
     float scale = Scale(height);
-    int agents = Math.Max(1, Groups().Count);
     int preferred = (int)Math.Ceiling(LogicalWidth(false) * scale);
     int compact = (int)Math.Ceiling(LogicalWidth(true) * scale);
-    int width = available >= preferred ? preferred : available >= compact ? compact : Math.Min(available, (int)Math.Ceiling(agents * 32 * scale));
+    string layout=SelectLayout(state.mode,preferred,available);
+    if(layout!=CurrentLayout){CurrentLayout=layout;needsRender=true;}
+    int width=Math.Min(available,layout=="compact"?compact:preferred);
     bool light = ReadLightTheme();
     if (light != lightTheme) { lightTheme = light; needsRender = true; }
     int offset = Math.Max(0, Math.Min(state.offset, Math.Max(0, available - width)));
     bool show = state.visible && width > 0;
     // Keep the native child above taskbar siblings, without activating any app.
     SetWindowPos(Handle, IntPtr.Zero, available - width - offset, 0, width, height,
-      0x0010u | (show ? 0x0040u : 0x0080u)); // NOACTIVATE + SHOWWINDOW/HIDEWINDOW
-    if (show && (needsRender || width != renderedWidth || height != renderedHeight)) {
-      Rendered = Present(width, height);
-      needsRender = !Rendered;
-      renderedWidth = width; renderedHeight = height;
-    }
-    bool loading = false;
-    foreach (Row row in state.rows) if (row.loading) { loading = true; break; }
-    if (show && loading && Rendered && width >= compact) animationTimer.Start(); else animationTimer.Stop();
-    string currentState = show + ":" + available + ":" + width + ":" + height + ":" + Rendered + ":" + RenderError;
-    if (reportedState != currentState) { reportedState = currentState; Emit("attached"); }
+      0x0010u | (show && !SuppressShowing ? 0x0040u : 0x0080u));
+    PresentIfNeeded(show,width,height);ReportPosition(show,available,width,height);
   }
   // WM_PAINT alone does not publish a surface to Explorer's composed taskbar.
   // Supply a premultiplied-alpha bitmap through UpdateLayeredWindow instead.
@@ -211,6 +271,10 @@ public sealed class QuotaTaskbar : Form {
       graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
       // ClearType needs an opaque backdrop; grayscale AA composes correctly.
       graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+      if(IsFloating)using(GraphicsPath background=RoundedRect(new RectangleF(1,1,width-2,height-2),6*Scale(height))) {
+        using(Brush brush=new SolidBrush(lightTheme?Color.FromArgb(245,250,250,252):Color.FromArgb(240,27,28,32)))graphics.FillPath(brush,background);
+        using(Pen pen=new Pen(lightTheme?Color.FromArgb(65,0,0,0):Color.FromArgb(75,255,255,255)))graphics.DrawPath(pen,background);
+      }
       DrawContent(graphics, width, height);
     }
     return bitmap;
@@ -294,15 +358,14 @@ public sealed class QuotaTaskbar : Form {
       using (Brush brush = new SolidBrush(lightTheme ? Color.FromArgb(12,0,0,0) : Color.FromArgb(15,255,255,255))) graphics.FillPath(brush,path);
     }
     List<List<Row>> groups=Groups();
-    bool compact=surfaceWidth < LogicalWidth(false)*s-1;
-    bool collapsed=surfaceWidth < LogicalWidth(true)*s-1;
-    float iconColumn = (compact ? 24 : 28)*s;
-    float moduleWidth = (compact ? 66 : 80)*s;
-    float squareSize = (compact ? 20 : 24)*s;
+    if(CurrentLayout=="compact" && state.rows.Length>0){DrawSummary(graphics,height,ink,muted,warn,danger,track);return;}
+    float iconColumn = 28*s;
+    float moduleWidth = 80*s;
+    float squareSize = 24*s;
     float top = (height-32*s)/2;
     using (Font labelFont = new Font("Segoe UI",10*s,FontStyle.Regular,GraphicsUnit.Pixel))
-    using (Font valueFont = new Font("Consolas",(compact ? 11 : 12)*s,FontStyle.Bold,GraphicsUnit.Pixel))
-    using (Font timeFont = new Font("Consolas",(compact ? 9 : 10)*s,FontStyle.Regular,GraphicsUnit.Pixel))
+    using (Font valueFont = new Font("Consolas",12*s,FontStyle.Bold,GraphicsUnit.Pixel))
+    using (Font timeFont = new Font("Consolas",10*s,FontStyle.Regular,GraphicsUnit.Pixel))
     using (StringFormat center = new StringFormat { Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap })
     using (StringFormat left = new StringFormat { Alignment=StringAlignment.Near,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap }) {
       if (state.rows.Length==0) {
@@ -310,16 +373,15 @@ public sealed class QuotaTaskbar : Form {
         using (Brush b=new SolidBrush(muted)) graphics.DrawString("ViewQuotaWithPet",valueFont,b,new RectangleF(36*s,0,surfaceWidth-36*s,height),left);
         return;
       }
-      float baseX=0;
+      float baseX=FloatingLeadingInset(s)*s;
       for (int i=0;i<groups.Count;i++) {
         List<Row> group=groups[i];
-        float unit=(collapsed?32:(compact?28:36)+group.Count*(compact?66:80))*s;
+        float unit=(36+group.Count*80)*s;
         ProviderIcon(graphics,group[0],baseX+2*s,(height-22*s)/2,22*s,ink);
-        if (collapsed) { baseX+=unit; continue; }
         for (int j=0;j<group.Count;j++) {
           Row row=group[j]; bool ready=Ready(row);
           float x=baseX+iconColumn+j*moduleWidth;
-          RectangleF square=new RectangleF(x+(compact ? 1 : 2)*s,top+2*s,squareSize,squareSize);
+          RectangleF square=new RectangleF(x+2*s,top+2*s,squareSize,squareSize);
           Color quota=ready ? row.remainingPercent<20 ? danger : row.remainingPercent<=50 ? warn : outline : track;
           Color number=ready ? row.remainingPercent<20 ? danger : row.remainingPercent<=50 ? warn : ink : muted;
           using (GraphicsPath path=QuotaPath(square,5*s)) {
@@ -330,7 +392,7 @@ public sealed class QuotaTaskbar : Form {
             }
           }
           using (Brush b=new SolidBrush(muted)) graphics.DrawString(row.windowLabel,labelFont,b,square,center);
-          float valueX=square.Right+(compact ? 2 : 4)*s, valueWidth=x+moduleWidth-(compact ? 2 : 3)*s-valueX;
+          float valueX=square.Right+4*s, valueWidth=x+moduleWidth-3*s-valueX;
           if (ready) {
             using (Brush b=new SolidBrush(number)) graphics.DrawString(Math.Round(row.remainingPercent.Value)+"%",valueFont,b,new RectangleF(valueX,top,valueWidth,15*s),left);
             using (Brush b=new SolidBrush(muted)) graphics.DrawString(row.countdown,timeFont,b,new RectangleF(valueX,top+14*s,valueWidth,13*s),left);
@@ -351,6 +413,34 @@ public sealed class QuotaTaskbar : Form {
       }
     }
   }
+  void DrawSummary(Graphics g,int height,Color ink,Color muted,Color warn,Color danger,Color track) {
+    float s=Scale(height),baseX=0,top=(height-32*s)/2;
+    List<List<Row>> groups=Groups();
+    using(Font labelFont=new Font("Segoe UI",10*s,FontStyle.Regular,GraphicsUnit.Pixel))
+    using(Font valueFont=new Font("Consolas",11*s,FontStyle.Bold,GraphicsUnit.Pixel))
+    using(StringFormat format=new StringFormat{Alignment=StringAlignment.Near,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap}) {
+      for(int i=0;i<groups.Count;i++) {
+        List<Row> group=groups[i];float unit=(24+70*((group.Count+1)/2))*s;
+        ProviderIcon(g,group[0],baseX+2*s,(height-20*s)/2,20*s,ink);
+        for(int j=0;j<group.Count;j++) {
+          Row row=group[j];bool ready=Ready(row);
+          float x=baseX+24*s+(j/2)*70*s,y=top+(group.Count==1?8:(j%2)*16)*s;
+          using(Brush b=new SolidBrush(muted))g.DrawString(row.windowLabel,labelFont,b,new RectangleF(x,y,26*s,16*s),format);
+          RectangleF value=new RectangleF(x+26*s,y,42*s,16*s);
+          if(row.loading) {
+            float diameter=12*s,angle=(float)((System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency%1.0)*360);
+            using(Pen pen=new Pen(lightTheme?Color.FromArgb(68,108,185):Color.FromArgb(112,155,208),2*s)){pen.StartCap=LineCap.Round;pen.EndCap=LineCap.Round;g.DrawArc(pen,new RectangleF(value.X+2*s,y+2*s,diameter,diameter),angle,270);}
+          }else{
+            Color color=row.parseError?danger:ready?(row.remainingPercent<20?danger:row.remainingPercent<=50?warn:ink):muted;
+            string text=row.parseError?"error":ready?Math.Round(row.remainingPercent.Value)+"%":"—";
+            using(Brush b=new SolidBrush(color))g.DrawString(text,valueFont,b,value,format);
+          }
+        }
+        if(i+1<groups.Count)using(Pen pen=new Pen(track,s))g.DrawLine(pen,baseX+unit-2*s,top,baseX+unit-2*s,top+32*s);
+        baseX+=unit;
+      }
+    }
+  }
   protected override void OnPaintBackground(PaintEventArgs e) { }
   protected override void OnPaint(PaintEventArgs e) { }
   protected override void Dispose(bool disposing) {
@@ -358,7 +448,7 @@ public sealed class QuotaTaskbar : Form {
     base.Dispose(disposing);
   }
   [STAThread] public static void Run() {
-    SetProcessDPIAware();
+    try { if(!SetProcessDpiAwarenessContext(new IntPtr(-4)))SetProcessDPIAware(); } catch { SetProcessDPIAware(); }
     Application.EnableVisualStyles();
     State pending = new State();
     bool ended = false;
@@ -371,6 +461,9 @@ public sealed class QuotaTaskbar : Form {
           if(line.Length>4*1024*1024)throw new ArgumentException();
           State next = inputJson.Deserialize<State>(line);
           if (next == null || next.rows == null || next.rows.Length > 256 || next.strings == null) throw new ArgumentException();
+          if(next.mode==null)next.mode="auto";
+          if(next.mode!="auto" && next.mode!="full" && next.mode!="compact" && next.mode!="floating")throw new ArgumentException();
+          if(next.floatingPosition!=null && (Math.Abs((long)next.floatingPosition.x)>100000 || Math.Abs((long)next.floatingPosition.y)>100000))throw new ArgumentException();
           for (int i = 0; i < next.rows.Length; i++) {
             Row row = next.rows[i];
             if (row==null || row.label==null || row.label.Length>256 || String.IsNullOrEmpty(row.providerId) || row.providerId.Length>64 || String.IsNullOrEmpty(row.period) || row.period.Length>64 || String.IsNullOrEmpty(row.windowLabel) || row.windowLabel.Length>16) throw new ArgumentException();
@@ -405,12 +498,13 @@ public sealed class QuotaTaskbar : Form {
         State next; bool exit; lock (gate) { next = pending; exit = ended; }
         if (exit) { if (widget != null) widget.Dispose(); Application.ExitThread(); return; }
         IntPtr parent = FindWindow("Shell_TrayWnd", null);
-        if (parent == IntPtr.Zero) { if (widget != null) { widget.Dispose(); widget = null; } return; }
-        if (widget == null || widget.IsDisposed || !IsWindow(widget.Handle) || widget.taskbar != parent) {
+        bool wantFloating=next.mode=="floating";
+        if(wantFloating)parent=IntPtr.Zero;
+        if (!wantFloating && parent == IntPtr.Zero) { if (widget != null) { widget.Dispose(); widget = null; } return; }
+        if (widget == null || widget.IsDisposed || !IsWindow(widget.Handle) || widget.taskbar != parent || widget.IsFloating!=wantFloating) {
           if (widget != null) widget.Dispose();
-          widget = new QuotaTaskbar(parent); IntPtr handle = widget.Handle;
-          SetWindowLong(handle, -16, 0x40000000 | 0x04000000);
-          SetParent(handle, parent); applied = null;
+          widget = new QuotaTaskbar(parent, wantFloating); IntPtr handle = widget.Handle;
+          if(!wantFloating){SetWindowLong(handle, -16, 0x40000000 | 0x04000000);SetParent(handle, parent);}applied = null;
         }
         if (!Object.ReferenceEquals(applied, next)) { widget.UpdateState(next); applied = next; }
         else widget.Position();
