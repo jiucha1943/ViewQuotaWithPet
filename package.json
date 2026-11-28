@@ -1,0 +1,48 @@
+{
+  "name": "view-quota-with-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Extensible Windows taskbar quota monitor",
+  "main": "src/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/test.js",
+    "smoke": "node scripts/smoke.js",
+    "test:native": "powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/test-taskbar.ps1",
+    "dist": "electron-builder --win portable",
+    "pack": "electron-builder --win dir"
+  },
+  "build": {
+    "appId": "app.viewquotawithpet.desktop",
+    "productName": "ViewQuotaWithPet",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "artifacts"
+    },
+    "files": [
+      "src/**",
+      "scripts/app-smoke.js",
+      "build/icon.png",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "browser-extension/gemini-web",
+        "to": "gemini-web-extension"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": "portable",
+      "signExecutable": false
+    }
+  },
+  "devDependencies": {
+    "electron": "44.9.3",
+    "electron-builder": "26.15.3",
+    "prettier": "3.6.2"
+  }
+}

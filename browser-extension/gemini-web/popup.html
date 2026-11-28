@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="stylesheet" href="popup.css" />
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <h1>ViewQuotaWithPet · Gemini</h1>
+    <p data-message="help"></p>
+    <p class="note" data-message="identity"></p>
+    <form id="pair-form">
+      <label
+        ><span data-message="profile"></span
+        ><input id="profile" maxlength="48" required autocomplete="off"
+      /></label>
+      <label
+        ><span data-message="code"></span
+        ><input
+          id="code"
+          maxlength="32"
+          minlength="32"
+          required
+          autocomplete="off"
+          spellcheck="false"
+      /></label>
+      <button id="pair" type="submit" data-message="pair"></button>
+    </form>
+    <p id="status" role="status"></p>
+    <button id="disconnect" type="button" data-message="disconnect"></button>
+  </body>
+</html>

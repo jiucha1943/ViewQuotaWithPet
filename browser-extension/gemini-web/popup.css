@@ -1,0 +1,51 @@
+:root {
+  font:
+    13px system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+body {
+  width: 320px;
+  padding: 14px;
+  margin: 0;
+  box-sizing: border-box;
+}
+h1 {
+  font-size: 17px;
+  margin-top: 0;
+}
+p {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.note {
+  opacity: 0.75;
+}
+form,
+label {
+  display: grid;
+  gap: 6px;
+}
+form {
+  gap: 12px;
+}
+input,
+button {
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px;
+  width: 100%;
+}
+input {
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+}
+#status {
+  min-height: 20px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

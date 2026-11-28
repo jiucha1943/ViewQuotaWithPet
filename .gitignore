@@ -1,0 +1,19 @@
+# Independent legacy repository and local-only reference material
+/CodePet/
+/docs/reference/
+
+# Dependencies, generated files and local state
+/node_modules/
+/.cache/
+/tmp/
+/temp/
+/artifacts/
+/dist/
+/coverage/
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

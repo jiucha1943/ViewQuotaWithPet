@@ -1,0 +1,34 @@
+const { CurrentAccountMonitor } = require("./current-account-monitor");
+const { UsageMonitor } = require("./usage-scheduler");
+const { clearUsageCache } = require("./provider-usage");
+function createRuntime(registry, config) {
+  const accounts = new CurrentAccountMonitor(registry.adapters, {
+    clearCache: clearUsageCache,
+  });
+  const loaders = registry.adapters.map((a) => ({
+    id: a.id,
+    label: a.label,
+    defaultEnabled: a.defaultEnabled,
+    enable: (value) => accounts.setEnabled(a.id, value),
+    invalidate: () => accounts.invalidate(a.id),
+    load: () => accounts.load(a.id),
+  }));
+  const settings = config.read();
+  const monitor = new UsageMonitor(loaders, {
+    policy: settings.usageQuery,
+    savedState: settings.usageQueryState,
+    persist: (value) => config.save({ usageQueryState: value }),
+    abort: () => {
+      for (const entry of accounts.pending.values()) entry.controller.abort();
+    },
+  });
+  return {
+    monitor,
+    accounts,
+    async dispose() {
+      monitor.stop();
+      await accounts.dispose();
+    },
+  };
+}
+module.exports = { createRuntime };

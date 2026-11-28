@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'"
+    />
+    <title>ViewQuotaWithPet</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="quota.js" defer></script>
+    <script src="renderer.js" defer></script>
+  </head>
+  <body>
+    <div class="layout">
+      <aside>
+        <strong>ViewQuotaWithPet</strong
+        ><small data-i18n="app.description"></small>
+        <nav id="nav"></nav>
+        <small id="version"></small>
+      </aside>
+      <main>
+        <header>
+          <h1 id="title"></h1>
+          <button id="refresh" data-i18n="usage.refresh"></button
+          ><button id="settings" data-i18n="common.openSettings"></button>
+        </header>
+        <section id="content"></section>
+        <footer id="schedule"></footer>
+        <p id="message" role="status" aria-live="polite"></p>
+      </main>
+    </div>
+  </body>
+</html>

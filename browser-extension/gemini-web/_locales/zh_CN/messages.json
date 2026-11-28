@@ -1,0 +1,59 @@
+{
+  "name": {
+    "message": "ViewQuotaWithPet Gemini 网页桥接"
+  },
+  "description": {
+    "message": "通过浏览器现有登录读取 Gemini 网页额度，仅按已配对 ViewQuotaWithPet 的指令查询。"
+  },
+  "help": {
+    "message": "在 ViewQuotaWithPet 设置的用量页启用 Gemini 网页端，然后到连接页生成配对码。扩展不自行定时查询 Google，浏览器需保持运行。"
+  },
+  "identity": {
+    "message": "此扩展只能确认浏览器来源，不能验证具体 Google 账号。建议该浏览器配置文件只登录一个账号。"
+  },
+  "profile": {
+    "message": "浏览器来源名称（由你命名）"
+  },
+  "code": {
+    "message": "两分钟内有效的配对码"
+  },
+  "pair": {
+    "message": "配对"
+  },
+  "disconnect": {
+    "message": "断开本扩展的连接"
+  },
+  "pair_error": {
+    "message": "配对失败：请确认 ViewQuotaWithPet 已开启网页查询，并重新生成配对码。"
+  },
+  "state_unpaired": {
+    "message": "未配对"
+  },
+  "state_ready": {
+    "message": "已配对，等待 ViewQuotaWithPet 查询"
+  },
+  "state_offline": {
+    "message": "ViewQuotaWithPet 未运行、网页查询关闭或连接不可用"
+  },
+  "state_querying": {
+    "message": "正在读取网页额度"
+  },
+  "state_auth": {
+    "message": "登录失效，请在网页处理后到 ViewQuotaWithPet 重新连接"
+  },
+  "state_permission": {
+    "message": "暂无权限，请处理后到 ViewQuotaWithPet 重新连接"
+  },
+  "state_parse": {
+    "message": "网页额度格式无法识别"
+  },
+  "state_network": {
+    "message": "查询失败或超时"
+  },
+  "state_rate_limit": {
+    "message": "查询受到限流，请等待 ViewQuotaWithPet 安排重试"
+  },
+  "state_account_changed": {
+    "message": "来源发生变化，请重新连接"
+  }
+}

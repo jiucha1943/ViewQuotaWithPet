@@ -1,0 +1,99 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  path = require("node:path"),
+  { spawn } = require("node:child_process"),
+  { createInterface } = require("node:readline");
+test(
+  "native UTF-8 pipe recovers after malformed state and accepts arbitrary provider/window IDs",
+  { skip: process.platform !== "win32", timeout: 15000 },
+  async () => {
+    let source = fs.readFileSync(
+      path.join(__dirname, "../src/windows-taskbar-host.cs"),
+      "utf8",
+    );
+    source = source
+      .replace(
+        'IntPtr parent = FindWindow("Shell_TrayWnd", null);',
+        "IntPtr parent = TestParent;",
+      )
+      .replace(
+        "  [STAThread] public static void Run()",
+        "  public static IntPtr TestParent;\n  [STAThread] public static void Run()",
+      );
+    const script =
+      "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::ReadLine())));$quotaPipeParent=New-Object Windows.Forms.Form;$quotaPipeParent.ClientSize=New-Object Drawing.Size(1200,40);[QuotaTaskbar]::TestParent=$quotaPipeParent.Handle;[QuotaTaskbar]::Run();$quotaPipeParent.Dispose()";
+    const child = spawn(
+      path.join(
+        process.env.SystemRoot,
+        "System32/WindowsPowerShell/v1.0/powershell.exe",
+      ),
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Sta",
+        "-EncodedCommand",
+        Buffer.from(script, "utf16le").toString("base64"),
+      ],
+      { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let diagnostics = "";
+    child.stderr.on("data", (data) => (diagnostics += data));
+    const events = [],
+      lines = createInterface({ input: child.stdout });
+    lines.on("line", (line) => {
+      try {
+        events.push(JSON.parse(line));
+      } catch {}
+    });
+    const exit = new Promise((resolve) => child.once("close", resolve));
+    async function until(check) {
+      for (let i = 0; i < 200; i++) {
+        if (check()) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      throw Error("Native protocol timeout " + diagnostics);
+    }
+    const row = (i) => ({
+      providerId: "customVendor",
+      period: "period" + i,
+      label: "自定义厂商 · 中文周期" + i,
+      windowLabel: "W" + i,
+      remainingPercent: 60,
+      timePercent: 50,
+      countdown: "4h 0m",
+    });
+    const state = (rows) => ({
+      visible: true,
+      rows,
+      strings: {
+        hint: "中文查询提示",
+        remaining: "剩余 {0}%",
+        unavailable: "不可用",
+        loading: "查询中",
+      },
+    });
+    try {
+      child.stdin.write(Buffer.from(source).toString("base64") + "\n");
+      child.stdin.write(JSON.stringify(state([row(1)])) + "\n");
+      await until(() => events.some((e) => e.type === "attached"));
+      assert.ok(events.some((e) => e.attached && e.child && e.rendered));
+      child.stdin.write(JSON.stringify({ rows: [null] }) + "\n");
+      await until(() => events.some((e) => e.type === "input-error"));
+      const count = events.length;
+      child.stdin.write(
+        JSON.stringify(state([row(1), row(2), { ...row(3), loading: true }])) +
+          "\n",
+      );
+      await until(() => events.slice(count).some((e) => e.type === "attached"));
+      assert.equal(diagnostics, "");
+    } finally {
+      child.stdin.end();
+      const timer = setTimeout(() => child.kill(), 2000);
+      await exit;
+      clearTimeout(timer);
+      lines.close();
+    }
+  },
+);
