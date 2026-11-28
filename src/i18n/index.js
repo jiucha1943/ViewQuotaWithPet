@@ -1,6 +1,7 @@
 const resources = {
   ...require("./locales/zh-CN.json"),
   ...require("./locales/ui.zh-CN.json"),
+  ...require("./locales/pets.zh-CN.json"),
 };
 let locale = "zh-CN";
 function t(key, values = []) {

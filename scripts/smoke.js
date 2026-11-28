@@ -8,24 +8,65 @@ const executable = process.env.VIEWQUOTA_SMOKE_EXE || require("electron");
 const args = process.env.VIEWQUOTA_SMOKE_EXE
   ? ["--smoke"]
   : [path.resolve(__dirname, ".."), "--smoke"];
+if (process.env.VIEWQUOTA_SMOKE_SCALE) {
+  const scale = Number(process.env.VIEWQUOTA_SMOKE_SCALE);
+  if (![1, 1.25, 1.5, 1.75, 2].includes(scale))
+    throw Error("Unsupported smoke display scale");
+  args.push("--force-device-scale-factor=" + scale);
+}
 const env = { ...process.env, VIEWQUOTA_HOME: home };
+const fixture = "D:/Temporary/nappy-owl-codex-pet.zip";
+if (fs.existsSync(fixture)) env.VIEWQUOTA_IMPORT_FIXTURE = fixture;
 delete env.ELECTRON_RUN_AS_NODE;
-const child = spawn(executable, args, {
-  env,
-  windowsHide: true,
-  stdio: "inherit",
-});
-const timer = setTimeout(() => {
-  child.kill();
-  process.exitCode = 1;
-}, 45000);
-child.on("error", (e) => {
-  console.error(e);
-  clearTimeout(timer);
-  process.exitCode = 1;
-});
-child.on("close", (code) => {
-  clearTimeout(timer);
+function launch(phase) {
+  return new Promise((resolve) => {
+    const child = spawn(executable, args, {
+      env: { ...env, VIEWQUOTA_SMOKE_PHASE: phase },
+      windowsHide: true,
+      stdio: "inherit",
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      process.exitCode = 1;
+      resolve(1);
+    }, 45000);
+    child.on("error", (e) => {
+      console.error(e);
+      clearTimeout(timer);
+      process.exitCode = 1;
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve(code ?? 1);
+    });
+  });
+}
+(async () => {
+  let code = await launch("initial");
+  const reportDirectory = process.env.VIEWQUOTA_SMOKE_EXE
+    ? path.join(home, "smoke")
+    : path.resolve(__dirname, "../tmp/smoke");
+  if (!code) {
+    const report = JSON.parse(
+      fs.readFileSync(path.join(reportDirectory, "report.json"), "utf8"),
+    );
+    if (!report.ok) throw Error("Application smoke report failed");
+  }
+  if (!code && fs.existsSync(path.join(home, "pet-restart.json"))) {
+    code = await launch("restart");
+    if (!code) {
+      const report = JSON.parse(
+        fs.readFileSync(
+          path.join(reportDirectory, "pet-restart-report.json"),
+          "utf8",
+        ),
+      );
+      if (!report.ok) throw Error("Restart smoke report failed");
+    }
+  }
   console.log("Isolated profile: " + home);
-  process.exitCode = code || 0;
+  process.exitCode = code;
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
 });

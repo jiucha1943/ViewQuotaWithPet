@@ -8,7 +8,7 @@ Copyright (c) 2026 CodePet contributors
 
 CodePet 的完整 MIT 许可保留在 [LICENSE](LICENSE)。迁入基线为本地提交 8b26540d9e191904796340a916bf0e625ed718cc，不表示该提交可在上游公开仓库找到。
 
-实际复用了额度调度、Codex 官方 CLI 读取、AGY 受限 CLI 与身份辅助程序、Gemini 浏览器桥接与网页解析、Windows 任务栏绘制及相关测试。新项目重新组织了应用入口、设置、资源、统一额度模型和可扩展注册接口。没有迁入角色、工作状态监测或其他服务商功能。
+实际复用了额度调度、Codex 官方 CLI 读取、AGY 受限 CLI 与身份辅助程序、Gemini 浏览器桥接与网页解析、Windows 任务栏绘制及相关测试。新项目重新组织了应用入口、设置、资源、统一额度模型和可扩展注册接口。没有迁入旧项目角色、工作状态监测或其他服务商功能；0.2.0 的动画播放器与额度事件层在新项目中实现。
 
 ## 运行时与自身素材
 
@@ -27,6 +27,12 @@ The icon identifies the Codex quota group, not ViewQuotaWithPet's own branding.
 OpenAI owns this artwork and its trademarks. These assets are subject to
 OpenAI's brand usage terms and are not relicensed under this project's MIT license.
 
+## Qingya 内置角色与导入素材
+
+Qingya 是用户为本项目指定的玉色小龙素材，来自用户提供的 Qingya creation kit，制作元数据记录使用内置图像生成工具。随应用提供的是最终清理边色图集的前九行无损裁切，未修改原素材；来源说明、派生步骤及源图和结果图 SHA-256 保存在 src/assets/pets/qingya/provenance.json。它不是 OpenAI 的商标或官方角色。本条记录制作与交付来源，不将第三方角色、品牌或导入素材概括为本仓库 MIT 授权。
+
+Nappy Owl ZIP 由用户提供，仅用于本地导入、重启恢复与删除验收，不随应用预装或分发。用户导入的其他素材保留各自权利与许可。
+
 ## MIT-licensed components
 
 The Windows taskbar renderer adapts the layered-window rendering approach from:
@@ -34,7 +40,13 @@ The Windows taskbar renderer adapts the layered-window rendering approach from:
 - [RHPLUSSEUNG/codex-usage-monitor](https://github.com/RHPLUSSEUNG/codex-usage-monitor): Copyright (c) 2026 RHPLUSSEUNG
 - [upstream-ray/codex-usage-monitor](https://github.com/upstream-ray/codex-usage-monitor): Copyright (c) 2025 Craig Constable
 
-Both projects are licensed under the MIT License:
+ZIP 读取运行组件及内含改编代码也适用下方完整 MIT 文本：
+
+- [yauzl](https://github.com/thejoshwolfe/yauzl) 3.4.0：Copyright (c) 2014 Josh Wolfe。
+- [pend](https://github.com/andrewrk/node-pend) 1.2.0，以及 yauzl 内含改编的 fd-slicer：Copyright (c) 2014 Andrew Kelley。
+- yauzl 内含 CRC32 代码改编自 [buffer-crc32](https://github.com/brianloveswords/buffer-crc32) v0.2.13：Copyright (c) 2013 Brian J. Brennan。
+
+All components listed in this section are licensed under the MIT License:
 
 The Gemini web usage query discovery and response parsing in `browser-extension/gemini-web/gemini.mjs` adapt:
 

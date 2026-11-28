@@ -15,6 +15,7 @@ test("runtime localization references resolve and removed provider code is absen
   const resources = {
     ...require("../src/i18n/locales/zh-CN.json"),
     ...require("../src/i18n/locales/ui.zh-CN.json"),
+    ...require("../src/i18n/locales/pets.zh-CN.json"),
   };
   for (const file of files.filter((file) => file.endsWith(".js"))) {
     const source = fs.readFileSync(file, "utf8");

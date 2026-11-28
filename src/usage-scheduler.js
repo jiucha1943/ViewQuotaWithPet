@@ -30,6 +30,8 @@ class UsageMonitor extends EventEmitter {
     this.policy = normalizePolicy(policy, loaders);
     this.rows = new Map();
     this.pending = new Map();
+    this.batch = null;
+    this.batchSerial = 0;
     this.epochs = new Map();
     this.metadata = new Map();
     this.running = false;
@@ -120,6 +122,7 @@ class UsageMonitor extends EventEmitter {
       next.jitterMinutes !== previous.jitterMinutes;
     for (const loader of this.loaders) {
       if (previous.providers[loader.id] === next.providers[loader.id]) continue;
+      this.emit("observation-reset");
       reschedule = true;
       this.epochs.set(loader.id, (this.epochs.get(loader.id) || 0) + 1);
       loader.enable?.(this.isEnabled(loader.id));
@@ -131,6 +134,7 @@ class UsageMonitor extends EventEmitter {
   invalidate(id) {
     const loader = this.loaders.find((loader) => loader.id === id);
     if (!loader) return;
+    this.emit("observation-reset");
     this.epochs.set(id, (this.epochs.get(id) || 0) + 1);
     loader.invalidate?.();
     this.rows.set(id, this.empty(loader));
@@ -173,12 +177,19 @@ class UsageMonitor extends EventEmitter {
           }
           return undefined;
         }
-        if (recover) loader.invalidate?.();
+        if (recover) {
+          loader.invalidate?.();
+        }
         started = true;
         this.cancelTimer();
         meta.lastAttempt = now;
         if (recover) meta.paused = null;
         const epoch = this.epochs.get(id) || 0;
+        if (!this.batch) {
+          this.batch = { id: ++this.batchSerial, participants: new Map() };
+          this.emit("query-started", { id: this.batch.id });
+        }
+        this.batch.participants.set(id, epoch);
         this.rows.set(id, {
           ...this.rows.get(id),
           loading: true,
@@ -266,6 +277,22 @@ class UsageMonitor extends EventEmitter {
             if (this.pending.get(id) === job) this.pending.delete(id);
             this.save();
             this.publish();
+            if (this.pending.size === 0 && this.batch) {
+              const batch = this.batch;
+              this.batch = null;
+              if (this.running)
+                this.emit("query-finished", {
+                  id: batch.id,
+                  providerIds: [...batch.participants]
+                    .filter(
+                      ([key, version]) =>
+                        this.isEnabled(key) &&
+                        (this.epochs.get(key) || 0) === version,
+                    )
+                    .map(([key]) => key),
+                  snapshot: this.snapshot(),
+                });
+            }
           });
         this.pending.set(id, job);
         return job;
@@ -281,6 +308,7 @@ class UsageMonitor extends EventEmitter {
   reconnect(id) {
     if (!this.loaders.some((loader) => loader.id === id))
       return Promise.reject(new Error(t("monitor.invalidAction")));
+    this.emit("observation-reset");
     return this.refresh({
       source: "reconnect",
       providerIds: [id],

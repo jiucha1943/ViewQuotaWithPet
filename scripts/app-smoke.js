@@ -34,6 +34,7 @@ async function run({
   registry,
   runtime,
   bridge,
+  pets,
   getWindows,
 }) {
   const output = path.join(
@@ -46,6 +47,105 @@ async function run({
   const checks = [],
     errors = [];
   try {
+    const displayScale =
+      require("electron").screen.getPrimaryDisplay().scaleFactor;
+    if (process.env.VIEWQUOTA_SMOKE_SCALE)
+      assert.equal(displayScale, Number(process.env.VIEWQUOTA_SMOKE_SCALE));
+    const petWin = getWindows().petWindow;
+    await until(() => petWin.webContents.isLoading() === false);
+    const painted = async (window) =>
+      window.webContents.executeJavaScript(
+        `(()=>{const c=document.querySelector('canvas');if(!c||!c.width)return false;const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;return a.some((v,i)=>i%4===3&&v>0);})()`,
+      );
+    await until(() => painted(petWin));
+    if (process.env.VIEWQUOTA_SMOKE_PHASE === "restart") {
+      const receipt = JSON.parse(
+        fs.readFileSync(
+          path.join(process.env.VIEWQUOTA_HOME, "pet-restart.json"),
+          "utf8",
+        ),
+      );
+      assert.equal(config.read().pet.selectedId, "nappy-owl");
+      assert.equal(pets.player.pack.id, "nappy-owl");
+      assert.equal(
+        await petWin.webContents.executeJavaScript(
+          "document.querySelector('canvas').getAttribute('aria-label')",
+        ),
+        "Nappy Owl",
+      );
+      checks.push(
+        "real app restart restores imported Nappy Owl and renders its managed copy",
+      );
+      openSettings("pets");
+      await until(
+        () => getWindows().settingsWindow?.webContents.isLoading() === false,
+      );
+      const win = getWindows().settingsWindow;
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "Boolean(document.querySelector('#pet-delete')&&!document.querySelector('#pet-delete').disabled)",
+        ),
+      );
+      await win.webContents.executeJavaScript(
+        "window.confirm=()=>true;document.querySelector('#pet-delete').click()",
+      );
+      await until(
+        () =>
+          config.read().pet.selectedId === "qingya" &&
+          pets.packages.list().length === 1,
+      );
+      assert.equal(pets.player.pack.id, "qingya");
+      assert.equal(
+        fs.existsSync(path.join(process.env.VIEWQUOTA_HOME, "pets/nappy-owl")),
+        false,
+      );
+      const hash = require("node:crypto")
+        .createHash("sha256")
+        .update(fs.readFileSync(process.env.VIEWQUOTA_IMPORT_FIXTURE))
+        .digest("hex");
+      assert.equal(hash, receipt.sha256);
+      checks.push(
+        "deleting active imported copy switches immediately to Qingya and leaves original ZIP unchanged",
+      );
+      fs.writeFileSync(
+        path.join(output, "pet-restart-report.json"),
+        JSON.stringify({ ok: true, checks }, null, 2),
+      );
+      console.log(JSON.stringify({ ok: true, checks, phase: "restart" }));
+      app.quit();
+      return;
+    }
+    function dragWithoutGrowing(steps = 160) {
+      const before = petWin.getSize(),
+        scale = config.read().pet.scale,
+        target = [Math.round(192 * scale), Math.round(208 * scale)];
+      pets.pointer.down({ x: 100, y: 100 });
+      for (let i = 1; i <= steps; i++) {
+        pets.pointer.motion({ x: 100 + i, y: 100 + (i % 3) });
+        const size = petWin.getSize();
+        assert.ok(
+          Math.abs(size[0] - target[0]) <= 2 &&
+            Math.abs(size[1] - target[1]) <= 2,
+          JSON.stringify({ before, after: size, step: i, scale }),
+        );
+      }
+      pets.pointer.up({ x: 100 + steps, y: 100 + (steps % 3) });
+      assert.equal(config.read().pet.scale, scale);
+      const dropped = petWin.getSize();
+      assert.ok(
+        Math.abs(dropped[0] - target[0]) <= 2 &&
+          Math.abs(dropped[1] - target[1]) <= 2,
+        JSON.stringify({ before, dropped, scale }),
+      );
+      assert.equal(petWin.isResizable(), false);
+    }
+    dragWithoutGrowing(240);
+    checks.push(
+      "repeated native drag updates and drop preserve configured pet dimensions",
+    );
+    checks.push(
+      "built-in Qingya decodes and paints a transparent desktop canvas",
+    );
     assert.equal(
       runtime.monitor.snapshot().providers.some((p) => p.lastAttempt != null),
       false,
@@ -220,11 +320,208 @@ async function run({
     assert.ok(runtime.monitor.snapshot().nextAt);
     assert.equal(config.read().usageQuery.intervalMinutes, 7);
     checks.push("query completion schedules next query and settings persist");
+    await win.webContents.executeJavaScript('location.hash="pets"');
+    await until(() =>
+      win.webContents.executeJavaScript(
+        "Boolean(document.querySelector('#pet-preview'))",
+      ),
+    );
+    await until(() => painted(win));
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-action').options.length",
+      ),
+      10,
+    );
+    for (const [name, slot] of [
+      ["UseUp", "failed"],
+      ["LongBreak", "waiting"],
+      ["EndBreak", "jumping"],
+    ]) {
+      assert.equal(
+        require("../src/pets/contract").resolve(pets.player.pack, name)
+          .resolved,
+        slot,
+      );
+    }
+    checks.push(
+      "animation settings preview all ten names and Qingya fallback mapping",
+    );
+    for (const name of Object.keys(require("../src/pets/contract").fallback)) {
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#pet-action').value=${JSON.stringify(name)};document.querySelector('#pet-action').dispatchEvent(new Event('change'));`,
+      );
+      assert.equal(await painted(win), true);
+    }
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-action').value='Waving';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
+    );
+    const firstFrame = await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-preview').toDataURL()",
+    );
+    await pause(180);
+    assert.notEqual(
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-preview').toDataURL()",
+      ),
+      firstFrame,
+    );
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-action').value='Idle';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
+    );
+    checks.push(
+      "all semantic previews paint and frame timing advances the canvas",
+    );
+    pets.player.cancel(pets.player.active?.token);
+    const point = await petWin.webContents.executeJavaScript(
+      `(()=>{const c=document.querySelector('canvas'),r=c.getBoundingClientRect(),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let best,score=Infinity;for(let y=4;y<c.height-4;y+=2)for(let x=4;x<c.width-4;x+=2){const i=y*c.width+x;if([i,i-4,i+4,i-4*c.width,i+4*c.width].every(p=>data[p*4+3]>200)){const d=(x-c.width/2)**2+(y-c.height*0.65)**2;if(d<score){score=d;best={x:Math.round(r.x+(x+0.5)/c.width*r.width),y:Math.round(r.y+(y+0.5)/c.height*r.height)};}}}return best;})()`,
+    );
+    const click = (where) => {
+      petWin.webContents.sendInputEvent({ type: "mouseMove", ...where });
+      petWin.webContents.sendInputEvent({
+        type: "mouseDown",
+        button: "left",
+        clickCount: 1,
+        ...where,
+      });
+      petWin.webContents.sendInputEvent({
+        type: "mouseUp",
+        button: "left",
+        clickCount: 1,
+        ...where,
+      });
+    };
+    click(point);
+    await until(
+      () =>
+        pets.player.active?.source === "user" &&
+        pets.player.active?.name === "Waving",
+    );
+    pets.player.cancel(pets.player.active.token);
+    click(point);
+    await pause(50);
+    click(point);
+    await until(() => pets.player.active?.name === "Jumping");
+    pets.player.cancel(pets.player.active.token);
+    click({ x: 1, y: 1 });
+    await pause(600);
+    assert.equal(pets.player.active, null);
+    checks.push(
+      "desktop pointer IPC handles synthetic single/double clicks and ignores transparent corners",
+    );
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-scale').value='125';document.querySelector('#pet-longBreakMinutes').value='180';document.querySelector('#pet-save').click()",
+    );
+    await until(() => config.read().pet.scale === 1.25);
+    const [width, height] = petWin.getContentSize();
+    // Windows can round fixed transparent bounds by a DIP at fractional DPI.
+    assert.ok(Math.abs(width - 240) <= 2 && Math.abs(height - 260) <= 2);
+    for (const percent of [200, 50, 150, 75, 100, 125]) {
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#pet-scale').value='${percent}';document.querySelector('#pet-save').click()`,
+      );
+      await until(() => config.read().pet.scale === percent / 100);
+      const size = petWin.getContentSize();
+      assert.ok(
+        Math.abs(size[0] - Math.round((192 * percent) / 100)) <= 2 &&
+          Math.abs(size[1] - Math.round((208 * percent) / 100)) <= 2,
+        JSON.stringify({ percent, size }),
+      );
+      dragWithoutGrowing(80);
+      await until(() =>
+        petWin.webContents.executeJavaScript(
+          `(()=>{const r=document.querySelector('canvas').getBoundingClientRect();return r.width===${Math.round((192 * percent) / 100)}&&r.height===${Math.round((208 * percent) / 100)};})()`,
+        ),
+      );
+    }
+    checks.push(
+      "repeated enlarge/shrink settings apply immediately and subsequent drags keep the new size",
+    );
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-randomMinMinutes').value='31';document.querySelector('#pet-randomMaxMinutes').value='30';document.querySelector('#pet-save').click()",
+    );
+    await until(() =>
+      win.webContents.executeJavaScript(
+        "document.querySelector('#message').textContent.includes('最长等待')",
+      ),
+    );
+    assert.equal(config.read().pet.randomMinMinutes, 10);
+    checks.push(
+      "animation settings persist size and reject reversed random range",
+    );
+    fs.writeFileSync(
+      path.join(output, "pets-qingya.png"),
+      (await capture(win)).toPNG(),
+    );
+    fs.writeFileSync(
+      path.join(output, "pet-desktop.png"),
+      (await capture(petWin)).toPNG(),
+    );
+    if (process.env.VIEWQUOTA_IMPORT_FIXTURE) {
+      const crypto = require("node:crypto"),
+        sha256 = crypto
+          .createHash("sha256")
+          .update(fs.readFileSync(process.env.VIEWQUOTA_IMPORT_FIXTURE))
+          .digest("hex");
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-import').click()",
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#pet-select').value==='nappy-owl'",
+        ),
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#message').textContent.includes('导入成功')",
+        ),
+      );
+      assert.equal(config.read().pet.selectedId, "qingya");
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-use').click()",
+      );
+      await until(() => pets.player.pack.id === "nappy-owl");
+      await until(() => painted(petWin));
+      for (const [name, slot] of [
+        ["UseUp", "failed"],
+        ["LongBreak", "waiting"],
+        ["EndBreak", "jumping"],
+      ])
+        assert.equal(
+          require("../src/pets/contract").resolve(pets.player.pack, name)
+            .resolved,
+          slot,
+        );
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-import').click()",
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#message').textContent.includes('ID 已存在')",
+        ),
+      );
+      assert.equal(pets.packages.list().length, 2);
+      assert.equal(pets.player.pack.id, "nappy-owl");
+      fs.writeFileSync(
+        path.join(process.env.VIEWQUOTA_HOME, "pet-restart.json"),
+        JSON.stringify({ sha256 }),
+      );
+      fs.writeFileSync(
+        path.join(output, "pets-nappy-owl.png"),
+        (await capture(win)).toPNG(),
+      );
+      checks.push(
+        "real Nappy Owl ZIP imports without activation, previews, switches, resolves fallbacks and rejects duplicate ID",
+      );
+    } else
+      checks.push(
+        "SKIPPED real Nappy Owl import/restart/delete: fixture ZIP unavailable",
+      );
     assert.deepEqual(errors, []);
     checks.push("no CSP or renderer errors observed");
     fs.writeFileSync(
       path.join(output, "report.json"),
-      JSON.stringify({ ok: true, checks, errors }, null, 2),
+      JSON.stringify({ ok: true, checks, errors, displayScale }, null, 2),
     );
     console.log(JSON.stringify({ ok: true, checks, output }));
     app.quit();

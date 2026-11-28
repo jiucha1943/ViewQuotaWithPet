@@ -1,6 +1,6 @@
 {
   "name": "view-quota-with-pet",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "private": true,
   "description": "Extensible Windows taskbar quota monitor",
   "main": "src/main.js",
@@ -44,5 +44,8 @@
     "electron": "44.9.3",
     "electron-builder": "26.15.3",
     "prettier": "3.6.2"
+  },
+  "dependencies": {
+    "yauzl": "3.4.0"
   }
 }

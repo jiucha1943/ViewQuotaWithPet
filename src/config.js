@@ -1,6 +1,7 @@
 const fs = require("node:fs"),
   path = require("node:path");
 const { normalizePolicy } = require("./usage-policy");
+const { normalizePet } = require("./pets/config");
 function createConfig(directory) {
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, "settings.json");
@@ -31,6 +32,7 @@ function createConfig(directory) {
     openAtLogin: false,
     ...value,
     usageQuery: normalized,
+    pet: normalizePet(value.pet),
   };
   function save(patch) {
     const next = { ...value, ...patch };

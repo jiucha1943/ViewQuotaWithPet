@@ -8,6 +8,7 @@ const {
   shell,
   screen,
   powerMonitor,
+  dialog,
 } = require("electron");
 const path = require("node:path");
 const { createConfig } = require("./config"),
@@ -17,6 +18,8 @@ const { GeminiWebBridge } = require("./gemini-web-bridge"),
   { createRuntime } = require("./runtime"),
   { createTaskbar } = require("./windows-taskbar"),
   { validatePolicy } = require("./usage-policy");
+const { PetHost } = require("./pets/host"),
+  { validatePet } = require("./pets/config");
 app.setName("ViewQuotaWithPet");
 app.setAppUserModelId("app.viewquotawithpet.desktop");
 if (process.env.VIEWQUOTA_HOME)
@@ -34,6 +37,7 @@ let settingsWindow,
   bridge,
   config,
   registry,
+  pets,
   nativeStatus = "starting",
   quitReady = false,
   quitting = false;
@@ -62,6 +66,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   quitting = true;
   taskbar?.dispose();
+  pets?.dispose();
   Promise.resolve(runtime?.dispose()).finally(() => {
     tray?.destroy();
     quitReady = true;
@@ -77,6 +82,7 @@ function snapshot() {
     i18n: languageSnapshot(),
     version: app.getVersion(),
     nativeStatus,
+    pets: pets?.packages.list() || [],
   };
 }
 function publish() {
@@ -197,6 +203,13 @@ function refreshTray() {
       { label: t("app.usage"), click: () => openPopup() },
       { label: t("app.settings"), click: () => openSettings() },
       {
+        label: t("pet.visible"),
+        type: "checkbox",
+        checked: config.read().pet.visible,
+        click: (item) =>
+          pets.apply({ ...config.read().pet, visible: item.checked }),
+      },
+      {
         label: t("app.showBar"),
         type: "checkbox",
         checked: config.read().taskbarUsageVisible,
@@ -221,6 +234,18 @@ async function start() {
   });
   registry = createBuiltins({ bridge });
   runtime = createRuntime(registry, config);
+  pets = new PetHost({
+    directory: app.getPath("userData"),
+    config,
+    monitor: runtime.monitor,
+    definitions: registry.definitions(),
+    smoke,
+    onChange: () => {
+      refreshTray();
+      publish();
+    },
+    openSettings,
+  });
   const trusted = (event) =>
     [settingsWindow, popup].some(
       (win) =>
@@ -247,6 +272,7 @@ async function start() {
             "openAtLogin",
             "taskbarUsageVisible",
             "usageQuery",
+            "pet",
           ].includes(key),
       )
     )
@@ -261,6 +287,14 @@ async function start() {
         throw Error(t("common.invalid"));
     if (patch.usageQuery !== undefined)
       patch.usageQuery = validatePolicy(patch.usageQuery, registry.adapters);
+    if (patch.pet !== undefined) {
+      try {
+        patch.pet = validatePet(patch.pet);
+        pets.packages.load(patch.pet.selectedId);
+      } catch (e) {
+        throw Error(t(e.message));
+      }
+    }
     if (patch.openAtLogin !== undefined) {
       if (process.platform !== "win32")
         throw Error(t("settings.startupFailed"));
@@ -273,6 +307,7 @@ async function start() {
     config.save(patch);
     if (patch.locale) setLocale(patch.locale);
     if (patch.usageQuery) runtime.monitor.configure(patch.usageQuery);
+    if (patch.pet) pets.apply(patch.pet);
     if (patch.taskbarUsageVisible !== undefined)
       taskbar?.setVisible(patch.taskbarUsageVisible);
     refreshTray();
@@ -293,6 +328,35 @@ async function start() {
     return snapshot();
   });
   handle("app:pair", () => bridge.beginPairing());
+  const petHandle = (channel, fn) =>
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!trusted(event) || event.sender !== settingsWindow?.webContents)
+        throw Error("Invalid sender");
+      try {
+        return await fn(...args);
+      } catch (e) {
+        throw Error(
+          t(e.message.startsWith("pet.") ? e.message : "pet.badPackage"),
+        );
+      }
+    });
+  petHandle("app:pet-preview", (id) => pets.packages.view(id));
+  petHandle("app:pet-import", async () => {
+    const fixture = smoke && process.env.VIEWQUOTA_IMPORT_FIXTURE;
+    const result = fixture
+      ? { filePaths: [fixture] }
+      : await dialog.showOpenDialog(settingsWindow, {
+          title: t("pet.import"),
+          properties: ["openFile"],
+          filters: [{ name: "ZIP", extensions: ["zip"] }],
+        });
+    if (result.canceled || !result.filePaths?.length) return null;
+    return pets.import(result.filePaths[0]);
+  });
+  petHandle("app:pet-delete", (id) => {
+    pets.remove(id);
+    return snapshot();
+  });
   handle("app:extension", async () => {
     const dir = app.isPackaged
       ? path.join(process.resourcesPath, "gemini-web-extension")
@@ -337,8 +401,15 @@ async function start() {
       },
     });
   }
-  powerMonitor.on("resume", () => runtime.monitor.resume());
-  screen.on("display-metrics-changed", () => popup?.hide());
+  powerMonitor.on("resume", () => {
+    runtime.monitor.resume();
+    pets.resume();
+  });
+  screen.on("display-metrics-changed", () => {
+    popup?.hide();
+    pets.clamp();
+  });
+  screen.on("display-removed", () => pets.clamp());
   runtime.monitor.start();
   if (!smoke) void runtime.monitor.refreshOnStartup();
   if (process.argv.includes("--settings")) openSettings();
@@ -353,6 +424,7 @@ async function start() {
       registry,
       runtime,
       bridge,
-      getWindows: () => ({ settingsWindow, popup }),
+      pets,
+      getWindows: () => ({ settingsWindow, popup, petWindow: pets.window }),
     });
 }

@@ -58,14 +58,15 @@ function showView() {
   const popup = new URLSearchParams(location.search).get("mode") === "popup";
   document.body.classList.toggle("popup", popup);
   const next = popup ? "popup" : location.hash.slice(1) || "usage";
-  view = ["general", "connections", "usage", "popup"].includes(next)
+  window.petSettings?.dispose();
+  view = ["general", "connections", "usage", "popup", "pets"].includes(next)
     ? next
     : "usage";
   $("#title").textContent = t(view === "popup" ? "app.usage" : "nav." + view);
   $("#settings").hidden = !popup;
-  $("#refresh").hidden = view === "general";
+  $("#refresh").hidden = view === "general" || view === "pets";
   $("#nav").replaceChildren();
-  for (const id of ["general", "connections", "usage"]) {
+  for (const id of ["general", "connections", "usage", "pets"]) {
     const b = button(t("nav." + id), () => {
       location.hash = id;
     });
@@ -74,7 +75,20 @@ function showView() {
   }
   const content = $("#content");
   content.replaceChildren();
-  if (view === "general") {
+  if (view === "pets") {
+    window.petSettings.mount(content, {
+      state: () => state,
+      t,
+      element,
+      button,
+      control,
+      checkbox,
+      save,
+      run,
+      message,
+      accept: update,
+    });
+  } else if (view === "general") {
     const language = element("select");
     for (const [value, key] of [
       ["system", "settings.system"],
@@ -366,6 +380,7 @@ function update(value) {
   state = value;
   localeData = value.i18n;
   $("#version").textContent = t("app.version", [value.version]);
+  if (view === "pets") window.petSettings?.update(value);
   renderCards();
   renderSchedule();
 }

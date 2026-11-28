@@ -7,6 +7,21 @@
   --line: #e4e4e7;
   --accent: #334155;
 }
+.pet-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 224px;
+  margin: 18px 0;
+  background: repeating-conic-gradient(#8881 0% 25%, transparent 0% 50%) 50% /
+    20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pet-preview {
+  width: 192px;
+  height: 208px;
+}
 * {
   box-sizing: border-box;
 }

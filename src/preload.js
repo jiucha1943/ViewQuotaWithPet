@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld("quotaApp", {
   openExtension: () => ipcRenderer.invoke("app:extension"),
   openSettings: () => ipcRenderer.send("app:settings"),
   close: () => ipcRenderer.send("app:close"),
+  petPreview: (id) => ipcRenderer.invoke("app:pet-preview", id),
+  petImport: () => ipcRenderer.invoke("app:pet-import"),
+  petDelete: (id) => ipcRenderer.invoke("app:pet-delete", id),
   subscribe: (handler) => {
     const listener = (_, value) => handler(value);
     ipcRenderer.on("app:update", listener);
