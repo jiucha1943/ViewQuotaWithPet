@@ -82,14 +82,14 @@ class PetPointer {
       Math.abs(point.y - this.clickPoint.y) < this.dragY
     ) {
       this.clearClick();
-      this.player.request("Jumping", "user");
+      this.player.request("DoubleClicked", "user");
     } else {
       this.clearClick();
       this.clickAt = this.now();
       this.clickPoint = point;
       this.click = this.setTimer(() => {
         this.click = null;
-        this.player.request("Waving", "user");
+        this.player.request("Clicked", "user");
       }, this.doubleClickMs);
       this.click.unref?.();
     }

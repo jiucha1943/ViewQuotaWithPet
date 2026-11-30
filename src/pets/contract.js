@@ -26,25 +26,6 @@
     [120, 120, 120, 120, 120, 220],
     [150, 150, 150, 150, 150, 280],
   ];
-  const fallback = {
-    Idle: "idle",
-    DragRight: "running-right",
-    DragLeft: "running-left",
-    Waving: "waving",
-    Jumping: "jumping",
-    Failed: "failed",
-    Running: "running",
-    UseUp: "failed",
-    LongBreak: "waiting",
-    EndBreak: "jumping",
-  };
-  const loops = new Set([
-    "Idle",
-    "LongBreak",
-    "DragRight",
-    "DragLeft",
-    "Running",
-  ]);
   function baseClips(sheet, frameCounts = counts) {
     return Object.fromEntries(
       slots.map((name, row) => [
@@ -65,18 +46,9 @@
       ]),
     );
   }
-  function resolve(pack, name) {
-    if (!Object.hasOwn(fallback, name))
-      throw Error("Unknown animation: " + name);
-    const clip = pack.extensions?.[name] || pack.clips[fallback[name]];
-    if (!clip) throw Error("Missing animation: " + name);
-    return {
-      ...clip,
-      name,
-      resolved: pack.extensions?.[name] ? name : fallback[name],
-      loop: loops.has(name),
-      durationMs: clip.frames.reduce((n, f) => n + f.durationMs, 0),
-    };
-  }
-  return { slots, counts, timings, fallback, loops, baseClips, resolve };
+  Object.freeze(slots);
+  Object.freeze(counts);
+  for (const row of timings) Object.freeze(row);
+  Object.freeze(timings);
+  return { slots, counts, timings, baseClips };
 });

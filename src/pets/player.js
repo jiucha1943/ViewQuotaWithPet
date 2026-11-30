@@ -1,13 +1,14 @@
 const { EventEmitter } = require("node:events");
-const { resolve } = require("./contract");
+const { getAnimation, resolveAnimation } = require("./animations");
 const priorities = { random: 1, event: 2, user: 3 };
 class PetPlayer extends EventEmitter {
   constructor(
-    pack,
+    resources,
     { now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {},
   ) {
     super();
-    Object.assign(this, { pack, now, setTimer, clearTimer });
+    resolveAnimation(resources, "Idle");
+    Object.assign(this, { resources, now, setTimer, clearTimer });
     this.base = "Idle";
     this.active = null;
     this.visible = true;
@@ -23,7 +24,7 @@ class PetPlayer extends EventEmitter {
       token: a?.token || 0,
       startedAt: a?.startedAt ?? this.baseStartedAt,
       visible: this.visible,
-      clip: resolve(this.pack, a?.name || this.base),
+      clip: resolveAnimation(this.resources, a?.name || this.base),
     };
   }
   publish() {
@@ -38,10 +39,10 @@ class PetPlayer extends EventEmitter {
     if (old) this.emit("ended", { ...old, reason });
   }
   request(name, source = "event") {
-    const clip = resolve(this.pack, name);
+    const animation = getAnimation(name),
+      clip = resolveAnimation(this.resources, name);
     if (!priorities[source]) throw Error("Invalid animation source");
-    if (!this.visible || (this.dragging && !name.startsWith("Drag")))
-      return null;
+    if (!this.visible || (this.dragging && !animation.drag)) return null;
     if (this.active && priorities[source] < priorities[this.active.source])
       return null;
     if (this.active?.name === name) {
@@ -52,7 +53,7 @@ class PetPlayer extends EventEmitter {
     this.finish("interrupted");
     const token = ++this.serial;
     this.active = { name, source, token, startedAt: this.now() };
-    if (!clip.loop) {
+    if (!animation.loop) {
       this.timer = this.setTimer(() => {
         if (this.active?.token === token) {
           this.finish();
@@ -71,7 +72,8 @@ class PetPlayer extends EventEmitter {
     }
   }
   setBase(name) {
-    if (!["Idle", "LongBreak"].includes(name)) throw Error("Invalid base");
+    if (!getAnimation(name).base) throw Error("Invalid base");
+    resolveAnimation(this.resources, name);
     if (name !== this.base) {
       this.base = name;
       this.baseStartedAt = this.now();
@@ -87,14 +89,14 @@ class PetPlayer extends EventEmitter {
     if (!this.dragging) return;
     if (direction)
       this.request(direction > 0 ? "DragRight" : "DragLeft", "user");
-    else if (this.active?.name.startsWith("Drag")) {
+    else if (this.active && getAnimation(this.active.name).drag) {
       this.finish("stationary");
       this.publish();
     }
   }
   endDrag() {
     this.dragging = false;
-    if (this.active?.name.startsWith("Drag")) this.finish("drop");
+    if (this.active && getAnimation(this.active.name).drag) this.finish("drop");
     this.publish();
   }
   setVisible(value) {
@@ -105,9 +107,10 @@ class PetPlayer extends EventEmitter {
     }
     this.publish();
   }
-  setPack(pack) {
+  setResources(resources) {
+    resolveAnimation(resources, this.base);
     this.finish("selection");
-    this.pack = pack;
+    this.resources = resources;
     this.baseStartedAt = this.now();
     this.publish();
   }

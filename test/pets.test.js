@@ -1,7 +1,12 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   { EventEmitter } = require("node:events");
-const { baseClips, resolve, fallback } = require("../src/pets/contract"),
+const { baseClips } = require("../src/pets/contract"),
+  { ClipResources } = require("../src/pets/clip-resources"),
+  {
+    resolveAnimation: resolve,
+    definitions,
+  } = require("../src/pets/animations"),
   { PetPlayer } = require("../src/pets/player"),
   { QuotaAnimations } = require("../src/pets/events"),
   { RandomActions } = require("../src/pets/random"),
@@ -12,7 +17,8 @@ const { createConfig } = require("../src/config"),
 const fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path");
-const pack = { id: "fixture", clips: baseClips("sheet.png") };
+const clips = baseClips("sheet.png");
+const pack = new ClipResources({ id: "fixture", clips });
 function clock() {
   let time = 1000000,
     id = 0;
@@ -41,7 +47,7 @@ function clock() {
   };
 }
 test("nine-row fallback keeps requested semantics and rejects unknown names", () => {
-  for (const name of Object.keys(fallback))
+  for (const name of Object.keys(definitions))
     assert.equal(resolve(pack, name).name, name);
   assert.equal(resolve(pack, "UseUp").resolved, "failed");
   assert.equal(resolve(pack, "UseUp").loop, false);
@@ -49,27 +55,30 @@ test("nine-row fallback keeps requested semantics and rejects unknown names", ()
   assert.equal(resolve(pack, "LongBreak").loop, true);
   assert.equal(resolve(pack, "EndBreak").resolved, "jumping");
   assert.throws(() => resolve(pack, "unregistered"));
-  const custom = { ...pack, extensions: { UseUp: pack.clips.idle } };
-  assert.equal(resolve(custom, "UseUp").resolved, "UseUp");
+  const custom = new ClipResources({
+    id: "custom",
+    clips: { ...clips, "use-up": clips.idle },
+  });
+  assert.equal(resolve(custom, "UseUp").resolved, "use-up");
   assert.equal(resolve(custom, "UseUp").loop, false);
 });
 test("player arbitration, repeat, current base and owned cancellation prevent replay", () => {
   const c = clock(),
     p = new PetPlayer(pack, c);
-  const running = p.request("Running");
+  const running = p.request("Query");
   c.advance(50);
-  assert.equal(p.request("Running"), running);
+  assert.equal(p.request("Query"), running);
   assert.equal(p.active.startedAt, 1000000);
-  p.request("Waving", "user");
+  p.request("Clicked", "user");
   assert.equal(p.request("Failed"), null);
   p.cancel(running);
-  assert.equal(p.active.name, "Waving");
+  assert.equal(p.active.name, "Clicked");
   p.setBase("LongBreak");
   c.advance(1000);
   assert.equal(p.snapshot().name, "LongBreak");
   assert.equal(p.active, null);
   p.beginDrag();
-  assert.equal(p.request("Jumping", "user"), null);
+  assert.equal(p.request("DoubleClicked", "user"), null);
   p.drag(-1);
   assert.equal(p.snapshot().name, "DragLeft");
   p.drag(0);
@@ -79,7 +88,7 @@ test("player arbitration, repeat, current base and owned cancellation prevent re
   p.request("Failed");
   p.setVisible(false);
   assert.equal(p.active, null);
-  assert.equal(p.request("Waving", "user"), null);
+  assert.equal(p.request("Clicked", "user"), null);
   p.setVisible(true);
   assert.equal(p.snapshot().name, "LongBreak");
   p.dispose();
@@ -231,9 +240,9 @@ test("an explicit account-changed failure invalidates break even without a reada
 test("query completion cannot cancel a user animation and hidden results are not replayed", () => {
   const { c, p, m, batch, events } = observation();
   m.emit("query-started");
-  p.request("Waving", "user");
+  p.request("Clicked", "user");
   m.emit("query-finished", { providerIds: [], snapshot: {} });
-  assert.equal(p.active.name, "Waving");
+  assert.equal(p.active.name, "Clicked");
   c.advance(1000);
   assert.equal(p.active, null);
   p.setVisible(false);
@@ -248,14 +257,14 @@ test("random attempts reschedule after busy skip, interruption, hidden and wake"
     p = new PetPlayer(pack, c),
     settings = { ...defaults, randomMinMinutes: 1, randomMaxMinutes: 1 };
   const r = new RandomActions(p, settings, { ...c, random: () => 0 });
-  p.request("Running");
+  p.request("Query");
   c.advance(60000);
-  assert.equal(p.active.name, "Running");
+  assert.equal(p.active.name, "Query");
   p.cancel(p.active.token);
   c.advance(60000);
-  assert.equal(p.active.name, "Waving");
+  assert.equal(p.active.name, "Random1");
   assert.equal(p.active.source, "random");
-  p.request("Jumping", "user");
+  p.request("DoubleClicked", "user");
   c.advance(60000);
   assert.equal(p.active.source, "random");
   p.setVisible(false);
@@ -286,14 +295,14 @@ test("single/double click, drag control and long press are mutually exclusive", 
   pointer.up(q);
   assert.equal(p.active, null);
   c.advance(500);
-  assert.equal(p.active.name, "Waving");
+  assert.equal(p.active.name, "Clicked");
   c.advance(1000);
   pointer.down(q);
   pointer.up(q);
   c.advance(100);
   pointer.down(q);
   pointer.up(q);
-  assert.equal(p.active.name, "Jumping");
+  assert.equal(p.active.name, "DoubleClicked");
   c.advance(1000);
   assert.equal(p.active, null);
   pointer.down(q);
@@ -316,24 +325,38 @@ test("single/double click, drag control and long press are mutually exclusive", 
   pointer.cancel();
   p.dispose();
 });
-test("same-name user takeover does not strand the next random attempt", () => {
-  const c = clock(),
-    p = new PetPlayer(pack, c),
-    r = new RandomActions(
-      p,
-      { ...defaults, randomMinMinutes: 1, randomMaxMinutes: 1 },
-      { ...c, random: () => 0 },
-    );
-  c.advance(60000);
-  const started = p.active.startedAt;
-  p.request("Waving", "user");
-  assert.equal(p.active.startedAt, started);
-  c.advance(1000);
-  assert.equal(p.active, null);
-  c.advance(60000);
-  assert.equal(p.active.source, "random");
-  r.dispose();
-  p.dispose();
+test("click and double-click independently restart shared fallback art and keep random scheduling alive", () => {
+  for (const [sample, randomName, userName] of [
+    [0, "Random1", "Clicked"],
+    [0.75, "Random2", "DoubleClicked"],
+  ]) {
+    const c = clock(),
+      p = new PetPlayer(pack, c),
+      r = new RandomActions(
+        p,
+        { ...defaults, randomMinMinutes: 1, randomMaxMinutes: 1 },
+        { ...c, random: () => sample },
+      );
+    c.advance(60000);
+    assert.equal(p.active.name, randomName);
+    const { startedAt, token } = p.active;
+    const resolved = p.snapshot().clip.resolved;
+    c.advance(100);
+    p.request(userName, "user");
+    assert.equal(p.active.name, userName);
+    assert.equal(p.active.source, "user");
+    assert.notEqual(p.active.token, token);
+    assert.equal(p.active.startedAt, startedAt + 100);
+    assert.equal(p.snapshot().clip.resolved, resolved);
+    const duration = p.snapshot().clip.durationMs;
+    c.advance(duration);
+    assert.equal(p.active, null);
+    c.advance(60000 - duration);
+    assert.equal(p.active.name, randomName);
+    assert.equal(p.active.source, "random");
+    r.dispose();
+    p.dispose();
+  }
 });
 test("second press reserves double-click decision and never emits the first wave while held", () => {
   const c = clock(),
@@ -347,7 +370,7 @@ test("second press reserves double-click decision and never emits the first wave
   c.advance(100);
   assert.equal(p.active, null);
   pointer.up(q);
-  assert.equal(p.active.name, "Jumping");
+  assert.equal(p.active.name, "DoubleClicked");
   pointer.cancel();
   p.dispose();
 });

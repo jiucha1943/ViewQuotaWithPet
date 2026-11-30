@@ -15,9 +15,9 @@ class QuotaAnimations {
     });
     this.previous = new Map();
     this.since = null;
-    this.runningToken = null;
+    this.queryToken = null;
     this.started = () => {
-      this.runningToken = player.request("Running", "event");
+      this.queryToken = player.request("Query", "event");
     };
     this.finished = (batch) => this.observe(batch);
     this.invalidated = () => this.reset();
@@ -31,8 +31,8 @@ class QuotaAnimations {
     this.player.setBase("Idle");
   }
   observe({ providerIds, snapshot }) {
-    this.player.cancel(this.runningToken);
-    this.runningToken = null;
+    this.player.cancel(this.queryToken);
+    this.queryToken = null;
     if (!providerIds.length) return;
     const enabled = this.definitions.filter(
       (d) => snapshot.policy.providers[d.id],

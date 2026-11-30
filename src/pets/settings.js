@@ -22,6 +22,7 @@ window.petSettings = (() => {
       view = new PetCanvas(preview);
     let selected = state().settings.pet.selectedId,
       pack,
+      resources,
       alive = true,
       revision = 0;
     select.id = "pet-select";
@@ -52,26 +53,27 @@ window.petSettings = (() => {
       };
     const play = () => {
       if (!pack) return;
-      const clip = petContract.resolve(pack, action.value);
+      const clip = petAnimations.resolveAnimation(resources, action.value);
       view.show({
         name: action.value,
         clip,
         startedAt: Date.now(),
         visible: true,
       });
-      caption.textContent = t("pet.fallback", [clip.resolved]);
+      caption.textContent = t("pet.fallback", [clip.path.join(" → ")]);
     };
     const load = async () => {
       const version = ++revision;
       const data = await api.petPreview(select.value);
       if (!alive || version !== revision) return;
       pack = data;
+      resources = new petClipResources.ClipResources(pack);
       await view.load(pack);
       if (!alive || version !== revision) return;
       play();
       list();
     };
-    for (const name of Object.keys(petContract.fallback)) {
+    for (const name of Object.keys(petAnimations.definitions)) {
       const o = el("option", t("pet.action." + name));
       o.value = name;
       action.append(o);

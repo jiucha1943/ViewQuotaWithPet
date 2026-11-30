@@ -47,7 +47,7 @@ class RandomActions {
         return;
       }
       this.token = this.player.request(
-        this.random() < 0.5 ? "Waving" : "Jumping",
+        this.random() < 0.5 ? "Random1" : "Random2",
         "random",
       );
       if (!this.token) this.schedule();

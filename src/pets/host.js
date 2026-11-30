@@ -8,6 +8,7 @@ const {
 const path = require("node:path"),
   { execFile } = require("node:child_process");
 const { PetPackages } = require("./packages"),
+  { ClipResources } = require("./clip-resources"),
   { PetPlayer } = require("./player"),
   { PetPointer } = require("./pointer"),
   { RandomActions } = require("./random"),
@@ -97,7 +98,7 @@ class PetHost {
       settings = { ...settings, selectedId: "qingya" };
       config.save({ pet: settings });
     }
-    this.player = new PetPlayer(pack);
+    this.player = new PetPlayer(new ClipResources(pack));
     this.player.visible = settings.visible;
     this.events = new QuotaAnimations(
       monitor,
@@ -211,7 +212,7 @@ class PetHost {
     ipcMain.on("pet:pointer", this.onPointer);
     this.player.on("change", () => this.send());
     this.window.loadFile(path.join(__dirname, "window.html"));
-    this.player.request("Waving", "event");
+    this.player.request("Greeting", "event");
   }
   size(settings) {
     return {
@@ -249,7 +250,7 @@ class PetHost {
     return {
       scene: this.player.snapshot(),
       size: this.size(this.config.read().pet),
-      ...(assets ? { pack: this.packages.view(this.player.pack.id) } : {}),
+      ...(assets ? { pack: this.packages.view(this.player.resources.id) } : {}),
     };
   }
   send(assets = false) {
@@ -279,8 +280,8 @@ class PetHost {
     this.stopTracking();
     this.pointer.cancel();
     this.config.save({ pet: settings });
-    if (pack.id !== this.player.pack.id) {
-      this.player.setPack(pack);
+    if (pack.id !== this.player.resources.id) {
+      this.player.setResources(new ClipResources(pack));
       this.send(true);
     }
     this.player.setVisible(settings.visible);
@@ -298,7 +299,7 @@ class PetHost {
   }
   remove(id) {
     if (id === "qingya") throw Error("pet.builtinProtected");
-    if (this.player.pack.id === id)
+    if (this.player.resources.id === id)
       this.apply({ ...this.config.read().pet, selectedId: "qingya" });
     this.packages.remove(id);
     this.onChange();

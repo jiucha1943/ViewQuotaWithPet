@@ -10,7 +10,9 @@ const {
     imageDimensions,
     safePath,
   } = require("../src/pets/packages"),
-  { counts, resolve } = require("../src/pets/contract");
+  { counts } = require("../src/pets/contract"),
+  { ClipResources } = require("../src/pets/clip-resources"),
+  { resolveAnimation } = require("../src/pets/animations");
 const crc32 = require("yauzl/crc32");
 const png = Buffer.alloc(24);
 Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
@@ -114,9 +116,9 @@ test("project manifest validates extension rectangles and timings with missing-n
   const data = files(),
     extra = {
       format: "viewquotawithpet",
-      version: 1,
-      animations: {
-        UseUp: {
+      version: 2,
+      clips: {
+        "use-up": {
           sheet: "sprite.png",
           frames: [{ x: 0, y: 0, width: 192, height: 208, durationMs: 500 }],
         },
@@ -124,15 +126,21 @@ test("project manifest validates extension rectangles and timings with missing-n
     };
   data.set("viewquota.json", Buffer.from(JSON.stringify(extra)));
   const pack = validatePackage(data, decode);
-  assert.equal(resolve(pack, "UseUp").resolved, "UseUp");
-  assert.equal(resolve(pack, "LongBreak").resolved, "waiting");
-  extra.animations.UseUp.frames[0].x = 1536;
+  assert.equal(
+    resolveAnimation(new ClipResources(pack), "UseUp").resolved,
+    "use-up",
+  );
+  assert.equal(
+    resolveAnimation(new ClipResources(pack), "LongBreak").resolved,
+    "waiting",
+  );
+  extra.clips["use-up"].frames[0].x = 1536;
   data.set("viewquota.json", Buffer.from(JSON.stringify(extra)));
   assert.throws(() => validatePackage(data, decode), /badPackage/);
-  extra.animations.UseUp.frames[0].x = 0;
-  extra.version = 2;
+  extra.clips["use-up"].frames[0].x = 0;
+  extra.version = 1;
   data.set("viewquota.json", Buffer.from(JSON.stringify(extra)));
-  assert.throws(() => validatePackage(data, decode), /badPackage/);
+  assert.throws(() => validatePackage(data, decode), /unsupportedFormat/);
 });
 test("image dimensions and references reject invalid or oversized input before decoding", () => {
   for (const name of [
@@ -164,6 +172,93 @@ test("image dimensions and references reject invalid or oversized input before d
     () => imageDimensions(Buffer.from("not an image")),
     /badPackage/,
   );
+});
+test("v2 custom clip names are registered kebab-case extensions; roots and v1 descriptions are rejected", () => {
+  const data = files(),
+    clip = {
+      sheet: "sprite.png",
+      frames: [{ x: 0, y: 0, width: 192, height: 208, durationMs: 150 }],
+    };
+  for (const name of ["UseUp", "not-registered", "idle"]) {
+    data.set(
+      "viewquota.json",
+      Buffer.from(
+        JSON.stringify({
+          format: "viewquotawithpet",
+          version: 2,
+          clips: { [name]: clip },
+        }),
+      ),
+    );
+    assert.throws(() => validatePackage(data, decode), /badPackage/);
+  }
+  data.set(
+    "viewquota.json",
+    Buffer.from(
+      JSON.stringify({
+        format: "viewquotawithpet",
+        version: 1,
+        animations: { UseUp: clip },
+      }),
+    ),
+  );
+  assert.throws(() => validatePackage(data, decode), /unsupportedFormat/);
+  data.set(
+    "viewquota.json",
+    Buffer.from(
+      JSON.stringify({
+        format: "viewquotawithpet",
+        version: 2,
+        clips: {},
+        animations: { UseUp: clip },
+      }),
+    ),
+  );
+  assert.throws(() => validatePackage(data, decode), /badPackage/);
+});
+test("v2 ZIP preserves custom clips and fallback after managed-copy reload without rewriting its source", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-v2-"));
+  try {
+    const data = files("v2-fixture"),
+      description = {
+        format: "viewquotawithpet",
+        version: 2,
+        clips: {
+          "use-up": {
+            sheet: "sprite.png",
+            frames: [
+              { x: 0, y: 624, width: 192, height: 208, durationMs: 150 },
+            ],
+          },
+        },
+      };
+    data.set("viewquota.json", Buffer.from(JSON.stringify(description)));
+    const bytes = zip([...data]),
+      source = path.join(dir, "v2.zip");
+    fs.writeFileSync(source, bytes);
+    const manager = new PetPackages(path.join(dir, "managed"), "", decode);
+    await manager.import(source);
+    const saved = JSON.parse(
+      fs.readFileSync(
+        path.join(manager.directory, "v2-fixture", "viewquota.json"),
+        "utf8",
+      ),
+    );
+    assert.equal(saved.version, 2);
+    assert.equal(Object.hasOwn(saved, "animations"), false);
+    assert.equal(saved.clips["use-up"].sheet, "sheet-0.png");
+    const restored = new PetPackages(manager.directory, "", decode).load(
+        "v2-fixture",
+      ),
+      resources = new ClipResources(restored);
+    assert.equal(resolveAnimation(resources, "UseUp").resolved, "use-up");
+    assert.equal(resolveAnimation(resources, "UseUp").frames[0].y, 624);
+    assert.equal(resolveAnimation(resources, "LongBreak").resolved, "waiting");
+    assert.deepEqual(fs.readFileSync(source), bytes);
+    manager.remove("v2-fixture");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 test("ZIP import writes assigned managed copies, survives manager restart and protects original/builtin", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-pet-zip-"));

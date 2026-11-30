@@ -3,7 +3,8 @@ const fs = require("node:fs"),
   crypto = require("node:crypto"),
   yauzl = require("yauzl");
 const crc32 = require("yauzl/crc32");
-const { baseClips, fallback } = require("./contract");
+const { baseClips, slots } = require("./contract");
+const { clipRegistry } = require("./clip-resources");
 const LIMIT = 32 * 1024 * 1024;
 const safePath = (name) =>
   typeof name === "string" &&
@@ -189,20 +190,22 @@ function validatePackage(files, decodeImage) {
       }
     }
   if (frameCounts.some((count) => count === 0)) throw invalid();
-  const extensions = {};
+  const customClips = {};
   if (files.has(prefix + "viewquota.json")) {
     const extra = json(files.get(prefix + "viewquota.json"));
+    if (extra.format !== "viewquotawithpet") throw invalid();
+    if (extra.version !== 2) throw Error("pet.unsupportedFormat");
     if (
-      extra.format !== "viewquotawithpet" ||
-      extra.version !== 1 ||
-      !extra.animations ||
-      typeof extra.animations !== "object" ||
-      Array.isArray(extra.animations)
+      !extra.clips ||
+      typeof extra.clips !== "object" ||
+      Array.isArray(extra.clips) ||
+      Object.hasOwn(extra, "animations")
     )
       throw invalid();
-    for (const [name, clip] of Object.entries(extra.animations)) {
+    for (const [name, clip] of Object.entries(extra.clips)) {
       if (
-        !Object.hasOwn(fallback, name) ||
+        !clipRegistry.has(name) ||
+        slots.includes(name) ||
         !clip ||
         !Array.isArray(clip.frames) ||
         clip.frames.length < 1 ||
@@ -230,7 +233,7 @@ function validatePackage(files, decodeImage) {
         duration += f.durationMs;
       }
       if (duration > 60000) throw invalid();
-      extensions[name] = {
+      customClips[name] = {
         sheet: clip.sheet,
         frames: clip.frames.map((f) => ({ ...f })),
       };
@@ -241,8 +244,8 @@ function validatePackage(files, decodeImage) {
     displayName: meta.displayName.trim(),
     description: String(meta.description || "").slice(0, 1000),
     spritesheetPath: meta.spritesheetPath,
-    clips: baseClips(meta.spritesheetPath, frameCounts),
-    extensions,
+    clips: { ...baseClips(meta.spritesheetPath, frameCounts), ...customClips },
+    customClips,
     images,
   };
 }
@@ -371,15 +374,15 @@ class PetPackages {
           2,
         ),
       );
-      if (Object.keys(pack.extensions).length)
+      if (Object.keys(pack.customClips).length)
         fs.writeFileSync(
           path.join(stage, "viewquota.json"),
           JSON.stringify(
             {
               format: "viewquotawithpet",
-              version: 1,
-              animations: Object.fromEntries(
-                Object.entries(pack.extensions).map(([name, clip]) => [
+              version: 2,
+              clips: Object.fromEntries(
+                Object.entries(pack.customClips).map(([name, clip]) => [
                   name,
                   { ...clip, sheet: names[clip.sheet] },
                 ]),

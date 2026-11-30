@@ -1,6 +1,46 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
+const { definitions, resolveAnimation } = require("../src/pets/animations");
+// Store-only ZIP fixtures exercise the actual importer and managed-copy reader.
+function petZip(entries) {
+  const crc32 = require("yauzl/crc32"),
+    local = [],
+    central = [];
+  let offset = 0;
+  for (const [name, bytes] of entries) {
+    const n = Buffer.from(name),
+      data = Buffer.from(bytes),
+      crc = crc32(data),
+      head = Buffer.alloc(30),
+      dir = Buffer.alloc(46);
+    head.writeUInt32LE(0x04034b50);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(data.length, 18);
+    head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(n.length, 26);
+    local.push(head, n, data);
+    dir.writeUInt32LE(0x02014b50);
+    dir.writeUInt16LE(20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(data.length, 20);
+    dir.writeUInt32LE(data.length, 24);
+    dir.writeUInt16LE(n.length, 28);
+    dir.writeUInt32LE(offset, 42);
+    central.push(dir, n);
+    offset += head.length + n.length + data.length;
+  }
+  const directory = Buffer.concat(central),
+    end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, directory, end]);
+}
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function capture(window) {
   let failure;
@@ -71,7 +111,7 @@ async function run({
         x: 100,
         y: 100,
       });
-      assert.equal(pets.player.pack.id, "nappy-owl");
+      assert.equal(pets.player.resources.id, "nappy-owl");
       assert.equal(
         await petWin.webContents.executeJavaScript(
           "document.querySelector('canvas').getAttribute('aria-label')",
@@ -102,7 +142,7 @@ async function run({
           config.read().pet.selectedId === "qingya" &&
           pets.packages.list().length === 1,
       );
-      assert.equal(pets.player.pack.id, "qingya");
+      assert.equal(pets.player.resources.id, "qingya");
       assert.equal(
         fs.existsSync(path.join(process.env.VIEWQUOTA_HOME, "pets/nappy-owl")),
         false,
@@ -209,17 +249,27 @@ async function run({
     );
     checks.push("settings lists exactly three registered providers");
     await win.webContents.executeJavaScript(
-      'document.querySelector("#query-interval").value="30";document.querySelector("#save-query-schedule").click()',
+      'document.querySelector("#message").textContent="";document.querySelector("#query-interval").value="30";document.querySelector("#save-query-schedule").click()',
     );
     await until(() => config.read().usageQuery.intervalMinutes === 30);
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'document.querySelector("#message").textContent === t("settings.saved") && document.querySelector("#query-interval").value === "30"',
+      ),
+    );
     checks.push("settings saves interval through trusted IPC");
     await win.webContents.executeJavaScript(
-      'document.querySelector("#query-interval").value="7";document.querySelector("#query-jitter").value="2";document.querySelector("#save-query-schedule").click()',
+      'document.querySelector("#message").textContent="";document.querySelector("#query-interval").value="7";document.querySelector("#query-jitter").value="2";document.querySelector("#save-query-schedule").click()',
     );
     await until(
       () =>
         config.read().usageQuery.intervalMinutes === 7 &&
         config.read().usageQuery.jitterMinutes === 2,
+    );
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'document.querySelector("#message").textContent === t("settings.saved") && document.querySelector("#query-interval").value === "7" && document.querySelector("#query-jitter").value === "2"',
+      ),
     );
     checks.push("whole-minute interval and custom jitter persist");
     await win.webContents.executeJavaScript(
@@ -388,30 +438,60 @@ async function run({
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-action').options.length",
       ),
-      10,
+      13,
     );
     for (const [name, slot] of [
       ["UseUp", "failed"],
       ["LongBreak", "waiting"],
       ["EndBreak", "jumping"],
+      ["Greeting", "waving"],
+      ["Clicked", "waving"],
+      ["DoubleClicked", "jumping"],
+      ["Query", "review"],
+      ["Random1", "waving"],
+      ["Random2", "jumping"],
     ]) {
       assert.equal(
-        require("../src/pets/contract").resolve(pets.player.pack, name)
-          .resolved,
+        resolveAnimation(pets.player.resources, name).resolved,
         slot,
       );
     }
     checks.push(
-      "animation settings preview all ten names and Qingya fallback mapping",
+      "animation settings preview all thirteen names and Qingya fallback mapping",
     );
-    for (const name of Object.keys(require("../src/pets/contract").fallback)) {
+    assert.deepEqual(pets.player.resources.findExit("use-up").path, [
+      "use-up",
+      "failed",
+    ]);
+    assert.deepEqual(pets.player.resources.findExit("random1").path, [
+      "random1",
+      "clicked",
+      "waving",
+    ]);
+    assert.deepEqual(pets.player.resources.findExit("random2").path, [
+      "random2",
+      "double-clicked",
+      "jumping",
+    ]);
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#pet-action').value='Random1';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
+    );
+    assert.ok(
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#content').textContent.includes('random1 → clicked → waving')",
+      ),
+    );
+    checks.push(
+      "preview displays the requested clip and its actual fallback path",
+    );
+    for (const name of Object.keys(definitions)) {
       await win.webContents.executeJavaScript(
         `document.querySelector('#pet-action').value=${JSON.stringify(name)};document.querySelector('#pet-action').dispatchEvent(new Event('change'));`,
       );
       assert.equal(await painted(win), true);
     }
     await win.webContents.executeJavaScript(
-      "document.querySelector('#pet-action').value='Waving';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
+      "document.querySelector('#pet-action').value='Clicked';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
     );
     const firstFrame = await win.webContents.executeJavaScript(
       "document.querySelector('#pet-preview').toDataURL()",
@@ -448,21 +528,34 @@ async function run({
         ...where,
       });
     };
-    click(point);
-    await until(
-      () =>
-        pets.player.active?.source === "user" &&
-        pets.player.active?.name === "Waving",
-    );
-    pets.player.cancel(pets.player.active.token);
-    click(point);
-    await pause(50);
-    click(point);
-    await until(() => pets.player.active?.name === "Jumping");
-    pets.player.cancel(pets.player.active.token);
-    click({ x: 1, y: 1 });
-    await pause(600);
-    assert.equal(pets.player.active, null);
+    const inputScreen = require("electron").screen,
+      readCursor = inputScreen.getCursorScreenPoint;
+    try {
+      // Synthetic browser input must not depend on the user's physical mouse.
+      inputScreen.getCursorScreenPoint = () => ({ x: 100, y: 100 });
+      click(point);
+      await until(
+        () =>
+          pets.player.active?.source === "user" &&
+          pets.player.active?.name === "Clicked",
+      );
+      pets.player.cancel(pets.player.active.token);
+      await until(() =>
+        petWin.webContents.executeJavaScript(
+          `view.scene?.name==='Idle' && view.hit(${point.x},${point.y})`,
+        ),
+      );
+      click(point);
+      await pause(50);
+      click(point);
+      await until(() => pets.player.active?.name === "DoubleClicked");
+      pets.player.cancel(pets.player.active.token);
+      click({ x: 1, y: 1 });
+      await pause(600);
+      assert.equal(pets.player.active, null);
+    } finally {
+      inputScreen.getCursorScreenPoint = readCursor;
+    }
     checks.push(
       "desktop pointer IPC handles synthetic single/double clicks and ignores transparent corners",
     );
@@ -514,6 +607,133 @@ async function run({
       path.join(output, "pet-desktop.png"),
       (await capture(petWin)).toPNG(),
     );
+    const previousFixture = process.env.VIEWQUOTA_IMPORT_FIXTURE;
+    const v2Fixture = path.join(process.env.VIEWQUOTA_HOME, "v2-fixture.zip"),
+      oldFixture = path.join(process.env.VIEWQUOTA_HOME, "v1-fixture.zip");
+    const png = fs.readFileSync(
+      path.join(__dirname, "../src/assets/pets/qingya/spritesheet.png"),
+    );
+    const makePack = (id, description) =>
+      petZip([
+        [
+          "pet.json",
+          JSON.stringify({
+            id,
+            displayName: id,
+            spritesheetPath: "sprite.png",
+          }),
+        ],
+        ["sprite.png", png],
+        ["viewquota.json", JSON.stringify(description)],
+      ]);
+    const custom = {
+      sheet: "sprite.png",
+      frames: [{ x: 0, y: 624, width: 192, height: 208, durationMs: 150 }],
+    };
+    fs.writeFileSync(
+      v2Fixture,
+      makePack("migration-v2", {
+        format: "viewquotawithpet",
+        version: 2,
+        clips: {
+          "use-up": custom,
+          clicked: custom,
+          query: custom,
+          random2: custom,
+          "long-break": {
+            ...custom,
+            frames: [{ ...custom.frames[0], y: 0, durationMs: 400 }],
+          },
+        },
+      }),
+    );
+    fs.writeFileSync(
+      oldFixture,
+      makePack("migration-v1", {
+        format: "viewquotawithpet",
+        version: 1,
+        animations: { UseUp: custom },
+      }),
+    );
+    try {
+      process.env.VIEWQUOTA_IMPORT_FIXTURE = v2Fixture;
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-import').click()",
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#pet-select').value==='migration-v2' && document.querySelector('#message').textContent.includes('导入成功')",
+        ),
+      );
+      assert.equal(pets.player.resources.id, "qingya");
+      pets.packages.cache.clear();
+      const { ClipResources } = require("../src/pets/clip-resources");
+      assert.equal(
+        new ClipResources(pets.packages.load("migration-v2")).findExit("use-up")
+          .frames[0].y,
+        624,
+      );
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-action').value='UseUp';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#content').textContent.includes('片段解析路径：use-up')",
+        ),
+      );
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-use').click()",
+      );
+      await until(() => pets.player.resources.id === "migration-v2");
+      pets.player.request("UseUp");
+      assert.equal(pets.player.snapshot().clip.resolved, "use-up");
+      assert.equal(pets.player.snapshot().clip.loop, false);
+      assert.equal(pets.player.snapshot().clip.durationMs, 150);
+      pets.player.cancel(pets.player.active?.token);
+      for (const [name, path] of [
+        ["Greeting", ["greeting", "waving"]],
+        ["Clicked", ["clicked"]],
+        ["Random1", ["random1", "clicked"]],
+        ["Random2", ["random2"]],
+        ["Query", ["query"]],
+      ]) {
+        pets.player.request(name);
+        assert.deepEqual(pets.player.snapshot().clip.path, path);
+        assert.equal(pets.player.snapshot().clip.loop, name === "Query");
+        pets.player.cancel(pets.player.active?.token);
+      }
+      pets.player.setBase("LongBreak");
+      assert.equal(pets.player.snapshot().clip.resolved, "long-break");
+      assert.equal(pets.player.snapshot().clip.loop, true);
+      pets.player.setBase("Idle");
+      await win.webContents.executeJavaScript(
+        "window.confirm=()=>true;document.querySelector('#pet-delete').click()",
+      );
+      await until(
+        () =>
+          pets.player.resources.id === "qingya" &&
+          pets.packages.list().length === 1,
+      );
+      assert.equal(pets.player.resources.findExit("use-up").resolved, "failed");
+      process.env.VIEWQUOTA_IMPORT_FIXTURE = oldFixture;
+      await win.webContents.executeJavaScript(
+        "document.querySelector('#pet-import').click()",
+      );
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#message').textContent.includes('viewquota.json v2')",
+        ),
+      );
+      assert.equal(pets.packages.list().length, 1);
+      assert.equal(pets.player.resources.id, "qingya");
+      checks.push(
+        "real v2 ZIP imports, previews and uses custom clips; deletion restores fallback and v1 is explicitly rejected",
+      );
+    } finally {
+      if (previousFixture)
+        process.env.VIEWQUOTA_IMPORT_FIXTURE = previousFixture;
+      else delete process.env.VIEWQUOTA_IMPORT_FIXTURE;
+    }
     if (process.env.VIEWQUOTA_IMPORT_FIXTURE) {
       const crypto = require("node:crypto"),
         sha256 = crypto
@@ -537,7 +757,7 @@ async function run({
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-use').click()",
       );
-      await until(() => pets.player.pack.id === "nappy-owl");
+      await until(() => pets.player.resources.id === "nappy-owl");
       await until(() => painted(petWin));
       for (const [name, slot] of [
         ["UseUp", "failed"],
@@ -545,8 +765,7 @@ async function run({
         ["EndBreak", "jumping"],
       ])
         assert.equal(
-          require("../src/pets/contract").resolve(pets.player.pack, name)
-            .resolved,
+          resolveAnimation(pets.player.resources, name).resolved,
           slot,
         );
       await win.webContents.executeJavaScript(
@@ -558,7 +777,7 @@ async function run({
         ),
       );
       assert.equal(pets.packages.list().length, 2);
-      assert.equal(pets.player.pack.id, "nappy-owl");
+      assert.equal(pets.player.resources.id, "nappy-owl");
       fs.writeFileSync(
         path.join(process.env.VIEWQUOTA_HOME, "pet-restart.json"),
         JSON.stringify({ sha256 }),
