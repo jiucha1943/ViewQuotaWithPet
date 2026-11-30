@@ -28,9 +28,18 @@ const VARIABLES = {
 const fail = (kind, retryAfterMs = 0) =>
   Object.assign(new Error(kind), { kind, retryAfterMs });
 export function findLoadingBundle(html) {
-  return (
-    /@messages\/assets\/(UsagePageLoading-[\w-]+\.js)/.exec(html)?.[1] || ""
-  );
+  // Surface replaced Loading on the usage route. Import maps also contain
+  // locale-only *-messages-* bundles, which do not contain the Relay query.
+  for (const entry of ["Surface", "Loading"]) {
+    const pattern = new RegExp(
+      `\\b(UsagePage${entry}-(?!messages-)[\\w-]+\\.js)\\b`,
+      "g",
+    );
+    const names = [...new Set([...html.matchAll(pattern)].map((m) => m[1]))];
+    if (names.length > 1) return "";
+    if (names.length === 1) return names[0];
+  }
+  return "";
 }
 export function findQueryId(js) {
   return /id:`([^`]+)`,metadata:\{\},name:`UsagePageQuery`/.exec(js)?.[1] || "";
@@ -94,7 +103,9 @@ export function createUsageReader({ fetchImpl = fetch, now = Date.now } = {}) {
       response.type === "opaqueredirect" ||
       (response.status >= 300 && response.status < 400)
     )
-      throw fail("auth");
+      // A hidden redirect does not establish that authentication expired.
+      // Keep manual mode: do not follow an unknown destination or add retries.
+      throw fail("network");
     if (response.status === 401) throw fail("auth");
     if (response.status === 403) throw fail("permission");
     if (response.status === 429) {
@@ -109,7 +120,7 @@ export function createUsageReader({ fetchImpl = fetch, now = Date.now } = {}) {
     }
     if (!response.ok) throw fail("network");
     if (response.url && new URL(response.url).origin !== new URL(url).origin)
-      throw fail("auth");
+      throw fail("network");
     const chunks = [];
     let size = 0;
     const reader = response.body.getReader();
@@ -133,12 +144,9 @@ export function createUsageReader({ fetchImpl = fetch, now = Date.now } = {}) {
     return new TextDecoder().decode(bytes);
   }
   async function discover(signal) {
-    const html = await get(`${ORIGIN}/app`, signal, 4 * 1024 * 1024);
-    if (
-      /accounts\.google\.com\/(?:v\d\/)?(?:signin|ServiceLogin)/i.test(html) &&
-      !findLoadingBundle(html)
-    )
-      throw fail("auth");
+    const html = await get(`${ORIGIN}/usage`, signal, 4 * 1024 * 1024);
+    // A normal page can contain sign-in links. Missing query assets establish
+    // a discovery/format failure, not an expired browser session.
     const bundle = findLoadingBundle(html);
     if (!bundle) throw fail("parse");
     const id = findQueryId(

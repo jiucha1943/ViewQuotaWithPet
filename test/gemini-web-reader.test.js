@@ -62,6 +62,104 @@ test("web parser keeps only quota fields, discriminates pool IDs and rejects mis
       (e) => e.kind === "parse",
     );
 });
+test("usage discovery accepts Surface and Loading references but excludes locale bundles and ambiguous versions", async () => {
+  const { findLoadingBundle } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  for (const html of [
+    '"@messages/assets/UsagePageSurface-current.js":"https://www.gstatic.com/bg3/boq-bard-web/islands/assets/en/UsagePageSurface-messages-locale.js"',
+    '<script src="https://www.gstatic.com/bg3/boq-bard-web/islands/assets/UsagePageSurface-current.js"></script>',
+    '"https:\\/\\/www.gstatic.com\\/bg3\\/boq-bard-web\\/islands\\/assets\\/UsagePageSurface-current.js"',
+  ])
+    assert.equal(findLoadingBundle(html), "UsagePageSurface-current.js");
+  assert.equal(
+    findLoadingBundle('"@messages/assets/UsagePageLoading-legacy.js"'),
+    "UsagePageLoading-legacy.js",
+  );
+  assert.equal(
+    findLoadingBundle(
+      '"UsagePageLoading-legacy.js" "UsagePageSurface-current.js"',
+    ),
+    "UsagePageSurface-current.js",
+  );
+  assert.equal(findLoadingBundle('"UsagePageSurface-messages-locale.js"'), "");
+  assert.equal(
+    findLoadingBundle('"UsagePageSurface-a.js" "UsagePageSurface-b.js"'),
+    "",
+  );
+});
+
+test("reader discovers the query from usage Surface even when app has no usage assets and HTML contains sign-in links", async () => {
+  const { createUsageReader } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  const calls = [];
+  const read = createUsageReader({
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.endsWith("/app"))
+        throw Error("The chat page must not be queried");
+      if (url.endsWith("/usage"))
+        return new Response(
+          '<a href="https://accounts.google.com/ServiceLogin">Sign in</a>"@messages/assets/UsagePageSurface-current.js":"/en/UsagePageSurface-messages-locale.js"',
+        );
+      if (url.endsWith("/UsagePageSurface-current.js"))
+        return new Response("id:`2/fixture`,metadata:{},name:`UsagePageQuery`");
+      return new Response(payload());
+    },
+  });
+  const report = await read({ signal: new AbortController().signal });
+  assert.equal(report.pools.length, 2);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0], "https://gemini.google.com/usage");
+  assert.equal(
+    calls[1],
+    "https://www.gstatic.com/bg3/boq-bard-web/islands/assets/UsagePageSurface-current.js",
+  );
+  assert.ok(!calls.some((url) => url.includes("-messages-")));
+});
+
+test("missing assets and hidden redirects do not claim expired login; actual auth and permission errors still stop immediately", async () => {
+  const { createUsageReader } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  for (const [response, kind] of [
+    [
+      new Response(
+        '<a href="https://accounts.google.com/ServiceLogin">Sign in</a><script src="new-usage.js"></script>',
+      ),
+      "parse",
+    ],
+    [{ type: "opaqueredirect", status: 0 }, "network"],
+    [
+      new Response("", {
+        status: 302,
+        headers: { Location: "https://gemini.google.com/usage?hl=zh-CN" },
+      }),
+      "network",
+    ],
+    [new Response("", { status: 401 }), "auth"],
+    [new Response("", { status: 403 }), "permission"],
+    [
+      new Response("", { status: 429, headers: { "Retry-After": "180" } }),
+      "rate-limit",
+    ],
+  ]) {
+    let calls = 0;
+    const read = createUsageReader({
+      fetchImpl: async () => {
+        calls++;
+        return response;
+      },
+    });
+    await assert.rejects(
+      read({ signal: new AbortController().signal }),
+      (e) => e.kind === kind,
+    );
+    assert.equal(calls, 1);
+  }
+});
+
 test("reader uses browser credentials only at fixed Google hosts, caches discovery, and never retries auth or rate limits", async () => {
   const { createUsageReader } = await import(
     "../browser-extension/gemini-web/gemini.mjs"
@@ -74,7 +172,7 @@ test("reader uses browser credentials only at fixed Google hosts, caches discove
       assert.equal(options.credentials, "include");
       assert.equal(options.redirect, "manual");
       assert.ok(options.signal);
-      if (url.endsWith("/app"))
+      if (url.endsWith("/usage"))
         return new Response('"@messages/assets/UsagePageLoading-fixture.js"');
       if (url.includes("UsagePageLoading-fixture.js"))
         return new Response("id:`2/fixture`,metadata:{},name:`UsagePageQuery`");

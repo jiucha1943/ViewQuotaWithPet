@@ -74,6 +74,12 @@ Codex 与 AGY 采用满额暂停的本地展示规则：以原始百分比恰为
 
 ## 配置与验证
 
+### Gemini 桥接扩展更新（0.4.2／扩展 0.1.1）
+
+本轮改动在浏览器扩展内，单独重启应用不足以更新已加载的扩展代码。开发版目录为 browser-extension/gemini-web；便携版可通过设置 → 连接 → 打开扩展目录找到随包目录。在 chrome://extensions 或 edge://extensions 中确认加载的是新版本目录，再点击该扩展的重新加载，核对版本为 0.1.1。若原扩展来自旧版 artifacts 目录，须改为加载新版目录；因此产生新的扩展身份时重新配对。继续使用同一目录重新加载时保留已有配对。
+
+随后在应用的 Gemini 连接卡片点击“连接已登录账号”或“尝试重新连接”。这一步解除旧版本保存的认证暂停；普通刷新和重启不自动解除暂停，仍遵循现有冷却。新版从 /usage 读取额度入口，支持 UsagePageSurface 与旧 UsagePageLoading，并排除翻译用的 messages 脚本。没有识别到额度脚本时按解析失败处理，不因页面含有 Google 登录链接就认定掉线；HTTP 401／403 仍按认证／权限失败暂停，无法确认目标的跳转按网络失败处理，不跟随未知跳转。
+
 默认配置目录为 Windows AppData/Roaming/ViewQuotaWithPet。settings.json 保存界面、查询策略及冷却暂停信息；gemini-web-bridge.json 保存本机配对信息，不保存 Google 凭据。`VIEWQUOTA_HOME` 可指定独立配置目录。应用不自动读取 CodePet 配置，也不修改 Codex 的 config.toml。
 
 settings.json 的 pet 保存角色、显示开关、大小、位置和动画参数；导入副本保存在同目录 pets 子目录。未消耗观察只在本次运行中维护，不写入配置，不与旧项目共享。

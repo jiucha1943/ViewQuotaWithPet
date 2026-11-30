@@ -163,3 +163,138 @@ test("real loopback extension client queries only on signed app command, rejects
   await assert.rejects(f.bridge.query());
   client.stop();
 });
+
+test("usage discovery failure reaches Failed without auth pause; real 401 pauses until explicit reconnect", async (t) => {
+  const f = await fixture(t);
+  const { createBridgeClient } = await import(
+    "../browser-extension/gemini-web/client.mjs"
+  );
+  const { createUsageReader } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  const { CurrentAccountMonitor } = require("../src/current-account-monitor");
+  const { UsageMonitor } = require("../src/usage-scheduler");
+  const { parseGauges } = require("../src/providers/builtin");
+  const { definitions } = require("../src/provider-definitions");
+  const { QuotaAnimations } = require("../src/pets/events");
+  const { PetPlayer } = require("../src/pets/player");
+  const { ClipResources } = require("../src/pets/clip-resources");
+  const { baseClips } = require("../src/pets/contract");
+  let mode = "missing",
+    at = Date.now(),
+    queries = 0;
+  const readUsage = createUsageReader({
+    fetchImpl: async (url) => {
+      if (mode === "auth") return new Response("", { status: 401 });
+      if (url.endsWith("/usage"))
+        return new Response(
+          mode === "missing"
+            ? '<a href="https://accounts.google.com/ServiceLogin">Sign in</a><script src="unrecognized.js"></script>'
+            : '"@messages/assets/UsagePageSurface-fixture.js"',
+        );
+      if (url.endsWith("/UsagePageSurface-fixture.js"))
+        return new Response("id:`2/fixture`,metadata:{},name:`UsagePageQuery`");
+      return new Response(
+        JSON.stringify([
+          {
+            data: {
+              viewer: {
+                rpcs: {
+                  getUsageInfo: {
+                    pools: pools.map((p) => ({
+                      poolType: p.poolType,
+                      percentageUsed: p.percentageUsed,
+                      gxu: {
+                        windowRefreshesAt: new Date(at + 3600000).toISOString(),
+                      },
+                    })),
+                  },
+                },
+              },
+            },
+          },
+        ]),
+      );
+    },
+  });
+  const client = createBridgeClient({
+    fetchImpl: (url, options) =>
+      fetch(url.replace("127.0.0.1:47616", `127.0.0.1:${f.bridge.port}`), {
+        ...options,
+        headers: { ...options.headers, Origin: origin },
+      }),
+    readUsage,
+  });
+  t.after(() => client.stop());
+  void client.start(f.pair);
+  for (let i = 0; i < 100 && !f.bridge.snapshot().online; i++)
+    await new Promise((r) => setTimeout(r, 5));
+  assert.equal(f.bridge.snapshot().online, true);
+  const adapter = {
+    id: "geminiWeb",
+    label: "Gemini",
+    query: (options) => f.bridge.query(options),
+    parse: (raw) =>
+      parseGauges(
+        { ...normalizeReport(raw.report), source: raw.source },
+        "geminiWeb",
+      ),
+  };
+  const accounts = new CurrentAccountMonitor([adapter]);
+  const monitor = new UsageMonitor(
+    [
+      {
+        id: "geminiWeb",
+        enable: (value) => accounts.setEnabled("geminiWeb", value),
+        load: () => {
+          queries++;
+          return accounts.load("geminiWeb");
+        },
+      },
+    ],
+    {
+      now: () => at,
+      policy: { intervalMinutes: 0, providers: { geminiWeb: true } },
+    },
+  );
+  const player = new PetPlayer(
+    new ClipResources({ id: "mock", clips: baseClips("mock.png") }),
+    { now: () => at, setTimer: () => 1, clearTimer: () => {} },
+  );
+  const animations = new QuotaAnimations(
+    monitor,
+    player,
+    definitions.filter((d) => d.id === "geminiWeb"),
+    { now: () => at },
+  );
+  t.after(async () => {
+    animations.dispose();
+    player.dispose();
+    monitor.stop();
+    await accounts.dispose();
+  });
+  monitor.start();
+  await monitor.refresh();
+  assert.equal(monitor.snapshot().providers[0].failureKind, "parse");
+  assert.equal(monitor.snapshot().providers[0].paused, null);
+  assert.equal(player.snapshot().name, "Failed");
+  mode = "success";
+  at += 60000;
+  await monitor.refresh();
+  assert.equal(monitor.snapshot().providers[0].error, null);
+  assert.equal(player.snapshot().name, "Idle");
+  mode = "auth";
+  at += 60000;
+  await monitor.refresh();
+  assert.equal(monitor.snapshot().providers[0].paused, "auth");
+  assert.equal(player.snapshot().name, "Failed");
+  const before = queries;
+  at += 60000;
+  await monitor.refresh();
+  assert.equal(queries, before);
+  mode = "success";
+  await monitor.reconnect("geminiWeb");
+  assert.equal(queries, before + 1);
+  assert.equal(monitor.snapshot().providers[0].paused, null);
+  assert.equal(monitor.snapshot().providers[0].error, null);
+});
