@@ -1,0 +1,7 @@
+Artwork provenance
+Character identity: user-provided reference image in this chat, then a generated idle concept approved by the user.
+Reference-image author and license were not supplied or independently verified.
+New concept and animation artwork: generated with OpenAI built-in image generation, 2026-12-01.
+Processing: deterministic chroma removal, connected-component extraction, shared row scaling/registration and atlas composition. No procedural replacement character art.
+The original reference retains its applicable rights; this package does not assert a blanket MIT license over the character artwork.
+Tools: OpenAI create-pet bundled extraction, inspection, atlas composition, despill, atlas validation and preview scripts, adapted to ViewQuota v3 without ChatGPT upload.

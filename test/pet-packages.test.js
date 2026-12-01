@@ -494,6 +494,12 @@ test("ZIP import writes assigned managed copies, survives manager restart and pr
     const reopened = new PetPackages(manager.directory, "", decode);
     assert.equal(reopened.load("fixture").clips.idle.frames.length, 6);
     assert.throws(() => reopened.remove("qingya"), /builtinProtected/);
+    assert.throws(() => reopened.remove("builtin"), /builtinProtected/);
+    for (const reserved of ["builtin", "qingya"]) {
+      const file = path.join(dir, "reserved.zip");
+      fs.writeFileSync(file, zip([...files(reserved)]));
+      await assert.rejects(reopened.import(file), /duplicate/);
+    }
     assert.throws(() => reopened.remove("../outside"));
     reopened.remove("fixture");
     assert.deepEqual(fs.readFileSync(source), bytes);

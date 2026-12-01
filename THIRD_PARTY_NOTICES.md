@@ -27,9 +27,13 @@ The icon identifies the Codex quota group, not ViewQuotaWithPet's own branding.
 OpenAI owns this artwork and its trademarks. These assets are subject to
 OpenAI's brand usage terms and are not relicensed under this project's MIT license.
 
-## Qingya 内置角色与导入素材
+## Moonstar 内置角色与导入素材
 
-Qingya 是用户为本项目指定的玉色小龙素材，来自用户提供的 Qingya creation kit，制作元数据记录使用内置图像生成工具。随应用提供的是最终清理边色图集的前九行无损裁切，未修改原素材；来源说明、派生步骤及源图和结果图 SHA-256 保存在 src/assets/pets/qingya/provenance.json。它不是 OpenAI 的商标或官方角色。本条记录制作与交付来源，不将第三方角色、品牌或导入素材概括为本仓库 MIT 授权。
+从 0.5.2 起，内置角色为用户指定的“星月猫 · Moonstar”，来自 moonstar-viewquota-v1-useredit.zip。基础图集、扩展图集、v3 片段清单及时长按原包保留；仅将 pet.json 的 ID 规范化为应用稳定的 builtin 标识。来源元数据、原 ZIP 与文件 SHA-256 记录在 src/assets/pets/builtin/provenance.json，原包来源说明保存在同目录 SOURCES.txt。
+
+按原包 SOURCES.txt 的声明，角色依据用户提供的参考图和经用户确认的概念生成；新概念与动画使用 OpenAI 内置图像生成工具于 2026-12-01 制作，后续做确定性的去底、提取和图集组织。参考图作者及许可未提供或独立核实，本项目不据此宣称角色素材适用 MIT，也不将其表示为 OpenAI 官方角色或商标。原参考素材保留其适用权利。
+
+此前版本使用用户提供的 Qingya 玉色小龙，采用最终清理边色图集前九行的无损裁切；0.5.2 起不再随包预装，历史来源记录保留在版本历史中。
 
 Nappy Owl ZIP 由用户提供，仅用于本地导入、重启恢复与删除验收，不随应用预装或分发。用户导入的其他素材保留各自权利与许可。
 

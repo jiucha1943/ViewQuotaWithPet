@@ -1,0 +1,45 @@
+{
+  "format": "viewquotawithpet",
+  "version": 3,
+  "atlases": [
+    "extras_0.png"
+  ],
+  "clips": {
+    "use-up": {
+      "atlas": 0,
+      "row": 0,
+      "frameDurationsMs": [
+        180,
+        180,
+        200,
+        250,
+        220,
+        700
+      ]
+    },
+    "long-break": {
+      "atlas": 0,
+      "row": 1,
+      "frameDurationsMs": [
+        300,
+        300,
+        350,
+        300,
+        300,
+        450
+      ]
+    },
+    "query": {
+      "atlas": 0,
+      "row": 2,
+      "frameDurationsMs": [
+        180,
+        180,
+        160,
+        180,
+        180,
+        300
+      ]
+    }
+  }
+}

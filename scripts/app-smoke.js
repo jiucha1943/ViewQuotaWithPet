@@ -139,10 +139,10 @@ async function run({
       );
       await until(
         () =>
-          config.read().pet.selectedId === "qingya" &&
+          config.read().pet.selectedId === "builtin" &&
           pets.packages.list().length === 1,
       );
-      assert.equal(pets.player.resources.id, "qingya");
+      assert.equal(pets.player.resources.id, "builtin");
       assert.equal(
         fs.existsSync(path.join(process.env.VIEWQUOTA_HOME, "pets/nappy-owl")),
         false,
@@ -153,7 +153,7 @@ async function run({
         .digest("hex");
       assert.equal(hash, receipt.sha256);
       checks.push(
-        "deleting active imported copy switches immediately to Qingya and leaves original ZIP unchanged",
+        "deleting active imported copy switches immediately to Moonstar and leaves original ZIP unchanged",
       );
       fs.writeFileSync(
         path.join(output, "pet-restart-report.json"),
@@ -202,7 +202,7 @@ async function run({
       "repeated native drag updates and drop preserve configured pet dimensions",
     );
     checks.push(
-      "built-in Qingya decodes and paints a transparent desktop canvas",
+      "built-in Moonstar decodes and paints a transparent desktop canvas",
     );
     assert.equal(
       runtime.monitor.snapshot().providers.some((p) => p.lastAttempt != null),
@@ -451,13 +451,13 @@ async function run({
       13,
     );
     for (const [name, slot] of [
-      ["UseUp", "failed"],
-      ["LongBreak", "waiting"],
+      ["UseUp", "use-up"],
+      ["LongBreak", "long-break"],
       ["EndBreak", "jumping"],
       ["Greeting", "waving"],
       ["Clicked", "waving"],
       ["DoubleClicked", "jumping"],
-      ["Query", "review"],
+      ["Query", "query"],
       ["Random1", "waving"],
       ["Random2", "jumping"],
     ]) {
@@ -467,12 +467,34 @@ async function run({
       );
     }
     checks.push(
-      "animation settings preview all thirteen names and Qingya fallback mapping",
+      "animation settings preview all thirteen names, Moonstar extensions and generic fallback mapping",
     );
-    assert.deepEqual(pets.player.resources.findExit("use-up").path, [
-      "use-up",
-      "failed",
-    ]);
+    assert.deepEqual(pets.player.resources.findExit("use-up").path, ["use-up"]);
+    assert.equal(pets.player.resources.findExit("use-up").durationMs, 1730);
+    assert.equal(pets.player.resources.findExit("long-break").durationMs, 2000);
+    assert.equal(pets.player.resources.findExit("query").durationMs, 1180);
+    assert.equal(config.read().pet.selectedId, "builtin");
+    assert.equal(pets.packages.list()[0].displayName, "星月猫 · Moonstar");
+    const provenance = require("../src/assets/pets/builtin/provenance.json");
+    const assetDirectory = path.join(__dirname, "../src/assets/pets/builtin");
+    for (const [name, expected] of Object.entries(provenance.fileSha256)) {
+      assert.equal(
+        require("node:crypto")
+          .createHash("sha256")
+          .update(fs.readFileSync(path.join(assetDirectory, name)))
+          .digest("hex"),
+        expected,
+      );
+    }
+    assert.equal(
+      await petWin.webContents.executeJavaScript(
+        "document.querySelector('canvas').getAttribute('aria-label')",
+      ),
+      "星月猫 · Moonstar",
+    );
+    checks.push(
+      "Moonstar source hashes and custom clip timings are preserved and builtin display name is consistent",
+    );
     assert.deepEqual(pets.player.resources.findExit("random1").path, [
       "random1",
       "clicked",
@@ -610,7 +632,7 @@ async function run({
       "animation settings persist size and reject reversed random range",
     );
     fs.writeFileSync(
-      path.join(output, "pets-qingya.png"),
+      path.join(output, "pets-builtin.png"),
       (await capture(win)).toPNG(),
     );
     fs.writeFileSync(
@@ -621,7 +643,7 @@ async function run({
     const v3Fixture = path.join(process.env.VIEWQUOTA_HOME, "v3-fixture.zip"),
       oldFixture = path.join(process.env.VIEWQUOTA_HOME, "v1-fixture.zip");
     const png = fs.readFileSync(
-      path.join(__dirname, "../src/assets/pets/qingya/spritesheet.png"),
+      path.join(__dirname, "../src/assets/pets/builtin/spritesheet.png"),
     );
     const { nativeImage } = require("electron");
     const original = nativeImage.createFromBuffer(png);
@@ -699,7 +721,7 @@ async function run({
           "document.querySelector('#pet-select').value==='migration-v3' && document.querySelector('#message').textContent.includes('导入成功')",
         ),
       );
-      assert.equal(pets.player.resources.id, "qingya");
+      assert.equal(pets.player.resources.id, "builtin");
       pets.packages.cache.clear();
       const { ClipResources } = require("../src/pets/clip-resources");
       assert.equal(
@@ -756,10 +778,10 @@ async function run({
       );
       await until(
         () =>
-          pets.player.resources.id === "qingya" &&
+          pets.player.resources.id === "builtin" &&
           pets.packages.list().length === 1,
       );
-      assert.equal(pets.player.resources.findExit("use-up").resolved, "failed");
+      assert.equal(pets.player.resources.findExit("use-up").resolved, "use-up");
       process.env.VIEWQUOTA_IMPORT_FIXTURE = oldFixture;
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-import').click()",
@@ -770,7 +792,7 @@ async function run({
         ),
       );
       assert.equal(pets.packages.list().length, 1);
-      assert.equal(pets.player.resources.id, "qingya");
+      assert.equal(pets.player.resources.id, "builtin");
       checks.push(
         "real v3 multi-atlas ZIP imports and reloads rows with padded/truncated timings; whole-clip fallback and deletion work and v1 is rejected",
       );
@@ -798,7 +820,7 @@ async function run({
           "document.querySelector('#message').textContent.includes('导入成功')",
         ),
       );
-      assert.equal(config.read().pet.selectedId, "qingya");
+      assert.equal(config.read().pet.selectedId, "builtin");
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-use').click()",
       );

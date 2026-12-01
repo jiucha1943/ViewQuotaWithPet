@@ -47,8 +47,10 @@ window.petSettings = (() => {
           t("pet.current") +
           "：" +
           (state().pets.find((p) => p.id === state().settings.pet.selectedId)
-            ?.displayName || "Qingya");
-        remove.disabled = select.value === "qingya";
+            ?.displayName || t("pet.builtin"));
+        remove.disabled = Boolean(
+          state().pets.find((p) => p.id === select.value)?.builtin,
+        );
         use.disabled = select.value === state().settings.pet.selectedId;
       };
     const play = () => {

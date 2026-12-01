@@ -1,4 +1,5 @@
-// One-time, lossless asset preparation. Run with Electron; never used at runtime.
+// Historical Qingya preparation for versions before 0.5.2, not the current builtin.
+// Run with Electron; never used by the app or release build.
 const { app, nativeImage } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path"),

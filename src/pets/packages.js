@@ -279,11 +279,21 @@ function validatePackage(files, decodeImage) {
 class PetPackages {
   constructor(directory, builtin, decodeImage, convertWebp) {
     Object.assign(this, { directory, builtin, decodeImage, convertWebp });
+    this.builtinMetadata = builtin
+      ? json(fs.readFileSync(path.join(builtin, "pet.json")))
+      : { id: "builtin", displayName: "Built-in" };
+    if (this.builtinMetadata.id !== "builtin") throw invalid();
     fs.mkdirSync(directory, { recursive: true });
     this.cache = new Map();
   }
   list() {
-    const list = [{ id: "qingya", displayName: "Qingya", builtin: true }];
+    const list = [
+      {
+        id: "builtin",
+        displayName: this.builtinMetadata.displayName,
+        builtin: true,
+      },
+    ];
     for (const item of fs.readdirSync(this.directory, {
       withFileTypes: true,
     })) {
@@ -291,7 +301,7 @@ class PetPackages {
         !item.isDirectory() ||
         item.isSymbolicLink() ||
         !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.name) ||
-        item.name === "qingya"
+        ["builtin", "qingya"].includes(item.name)
       )
         continue;
       try {
@@ -311,14 +321,14 @@ class PetPackages {
   load(id) {
     if (!this.list().some((p) => p.id === id)) throw Error("pet.notFound");
     if (this.cache.has(id)) return this.cache.get(id);
-    const dir = id === "qingya" ? this.builtin : this.target(id),
+    const dir = id === "builtin" ? this.builtin : this.target(id),
       files = new Map();
     // Managed directories contain only application-assigned flat file names.
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }))
       if (entry.isFile() && !entry.isSymbolicLink())
         files.set(entry.name, fs.readFileSync(path.join(dir, entry.name)));
     const pack = validatePackage(files, this.decodeImage);
-    pack.builtin = id === "qingya";
+    pack.builtin = id === "builtin";
     if (this.cache.size >= 2) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(id, pack);
     return pack;
@@ -375,6 +385,7 @@ class PetPackages {
     }
     const pack = validatePackage(files, this.decodeImage);
     if (
+      pack.id === "qingya" ||
       this.list().some((p) => p.id === pack.id) ||
       fs.existsSync(this.target(pack.id))
     )
@@ -423,7 +434,7 @@ class PetPackages {
     }
   }
   remove(id) {
-    if (id === "qingya") throw Error("pet.builtinProtected");
+    if (["builtin", "qingya"].includes(id)) throw Error("pet.builtinProtected");
     const target = this.target(id);
     this.cache.delete(id);
     fs.rmSync(target, { recursive: true, force: true });

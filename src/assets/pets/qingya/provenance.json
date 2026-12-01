@@ -1,8 +1,0 @@
-{
-  "name": "Qingya",
-  "source": "User-provided Qingya creation kit, final/spritesheet-extended.png",
-  "artworkTool": "Built-in image generation",
-  "sourceSha256": "4b8736107e1387b1dfbc025028f78f9f175f2434b90d70b82ac73aaac1f35cc6",
-  "derivation": "Lossless top-nine-row crop: x=0,y=0,width=1536,height=1872. No resampling or color edits.",
-  "sha256": "7c67a311b36bce1827dd965e23e233ca7884dac10267dfda8e85cd333d95b3ff"
-}

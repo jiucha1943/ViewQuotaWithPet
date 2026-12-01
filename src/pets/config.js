@@ -1,7 +1,7 @@
 const defaults = Object.freeze({
   visible: true,
   scale: 1,
-  selectedId: "qingya",
+  selectedId: "builtin",
   position: null,
   longBreakMinutes: 180,
   randomEnabled: true,
@@ -17,6 +17,7 @@ function validatePet(value) {
   )
     throw Error("pet.invalid");
   const v = { ...defaults, ...value };
+  if (v.selectedId === "qingya") v.selectedId = "builtin";
   if (
     typeof v.visible !== "boolean" ||
     typeof v.randomEnabled !== "boolean" ||

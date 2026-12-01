@@ -4,6 +4,26 @@ const test = require("node:test"),
   path = require("node:path"),
   os = require("node:os");
 const { createConfig } = require("../src/config");
+
+test("old builtin choice migrates to the stable builtin id without replacing an imported choice", (t) => {
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "viewquota-builtin-migration-"),
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(dir, "settings.json"),
+    JSON.stringify({
+      pet: { selectedId: "qingya", scale: 1.5, position: { x: 120, y: 180 } },
+    }),
+  );
+  let config = createConfig(dir);
+  assert.equal(config.read().pet.selectedId, "builtin");
+  assert.equal(config.read().pet.scale, 1.5);
+  assert.deepEqual(config.read().pet.position, { x: 120, y: 180 });
+  config.save({ pet: { ...config.read().pet, selectedId: "nappy-owl" } });
+  config = createConfig(dir);
+  assert.equal(config.read().pet.selectedId, "nappy-owl");
+});
 test("configuration and pairing survive restart, tolerate malformed settings, never contain provider tokens", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-config-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

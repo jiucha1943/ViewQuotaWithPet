@@ -88,11 +88,11 @@ Random1 被单击触发的 Clicked 打断、Random2 被双击触发的 DoubleCli
 
 ### 指定资源与导入删除验收
 
-内置角色使用用户首次提供的 Qingya 玉色小龙九行动画。已从同套最终清理边色的图集中无损裁出前九行，生成独立的九行描述和图集，不引入后两行朝向功能。原始制作目录与素材保持不变。应用只使用仓库内资源，不依赖本地制作目录；源图和派生图 SHA-256 记在素材旁的 provenance.json。
+从 0.5.2 起，内置角色使用用户指定的“星月猫 · Moonstar”v3 资源包。基础与扩展 PNG、viewquota.json 和 SOURCES.txt 原样复制，片段时长保持用户修改后的值；仅将 pet.json 的资源 ID 改为稳定的 builtin。来源 ZIP 元数据和 SHA-256 在 src/assets/pets/builtin/provenance.json。旧 Qingya 选择自动迁移，导入角色选择不变；不修改原 ZIP。原 Qingya 不再随包预装。
 
 用户随后提供的 nappy-owl-codex-pet.zip（Nappy Owl）作为真实 ZIP 导入与删除验收样例，不作为预装角色随发行版提供。导入入口选择 ZIP，包内 pet.json 与其引用的透明 PNG/WebP 图集组成九行通用资源；导入后使用应用自己的资源副本，不依赖原 ZIP 继续存在。
 
-验收包括导入、名称与动作识别、切换启用、重启后恢复选择，以及删除已导入副本。删除当前启用的导入角色时，停止引用被删资源并自动切回内置 Qingya；内置角色不提供删除入口。删除导入资源不删除用户原 ZIP，不修改原始图片或制作目录。Qingya 与 Nappy Owl 均验证 use-up → failed、long-break → waiting、end-break → jumping 的通用退化。
+验收包括导入、名称与动作识别、切换启用、重启后恢复选择，以及删除已导入副本。删除当前启用的导入角色时，停止引用被删资源并自动切回内置星月猫；内置角色不提供删除入口。删除导入资源不删除用户原 ZIP，不修改原始图片或制作目录。星月猫直接使用 use-up、long-break、query；其他缺失片段沿注册链退化。Nappy Owl 继续验证通用片段退化。
 
 ### 实施与其他验证
 

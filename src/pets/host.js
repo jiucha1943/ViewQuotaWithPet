@@ -86,7 +86,7 @@ class PetHost {
     Object.assign(this, { config, smoke, onChange, openSettings });
     this.packages = new PetPackages(
       path.join(directory, "pets"),
-      path.join(__dirname, "../assets/pets/qingya"),
+      path.join(__dirname, "../assets/pets/builtin"),
       decodeImage,
       convertWebp,
     );
@@ -95,8 +95,8 @@ class PetHost {
     try {
       pack = this.packages.load(settings.selectedId);
     } catch {
-      pack = this.packages.load("qingya");
-      settings = { ...settings, selectedId: "qingya" };
+      pack = this.packages.load("builtin");
+      settings = { ...settings, selectedId: "builtin" };
       config.save({ pet: settings });
     }
     this.player = new PetPlayer(new ClipResources(pack));
@@ -303,9 +303,9 @@ class PetHost {
     return id;
   }
   remove(id) {
-    if (id === "qingya") throw Error("pet.builtinProtected");
+    if (id === "builtin") throw Error("pet.builtinProtected");
     if (this.player.resources.id === id)
-      this.apply({ ...this.config.read().pet, selectedId: "qingya" });
+      this.apply({ ...this.config.read().pet, selectedId: "builtin" });
     this.packages.remove(id);
     this.onChange();
   }

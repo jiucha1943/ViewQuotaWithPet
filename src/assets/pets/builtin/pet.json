@@ -1,0 +1,6 @@
+{
+  "id": "builtin",
+  "displayName": "星月猫 · Moonstar",
+  "description": "蓝紫色异瞳星月猫。九行基础动画，以及额度耗尽、长休息、查询三个独立扩展动作。测试资源包 v1。",
+  "spritesheetPath": "spritesheet.png"
+}

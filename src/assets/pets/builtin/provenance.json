@@ -1,0 +1,18 @@
+{
+  "name": "星月猫 · Moonstar",
+  "sourceArchive": "moonstar-viewquota-v1-useredit.zip",
+  "sourceArchiveSha256": "8404822cff6342e9b97b45df335c7e427c2e031512f6e2b6876fb2d65f28f741",
+  "sourceMetadata": {
+    "id": "moonstar-viewquota-v1",
+    "displayName": "星月猫 · Moonstar",
+    "description": "蓝紫色异瞳星月猫。九行基础动画，以及额度耗尽、长休息、查询三个独立扩展动作。测试资源包 v1。",
+    "spritesheetPath": "spritesheet.png"
+  },
+  "derivation": "Images, viewquota.json and SOURCES.txt copied byte-for-byte. Only pet.json id changed to the stable application builtin id.",
+  "fileSha256": {
+    "spritesheet.png": "e37826b3a77b16f679fcde7c68f44cdc8ccc7fc220a5fd66127c6920b382e041",
+    "extras_0.png": "adfb80e4d05746930162a5b9bd308cf23da3a94d575b03197f8060a9b809b07e",
+    "viewquota.json": "58f212cb8bac76c07f2c2e7f0b9f55068a422301bb4e4ea2285a97d980b4751e",
+    "SOURCES.txt": "5bb282896bed3b07f9e36bb491a195bcc7d5faa9ba4c6777845e9ec98790350e"
+  }
+}
