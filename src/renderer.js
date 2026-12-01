@@ -35,9 +35,11 @@ async function run(action) {
   }
 }
 async function save(patch) {
+  const languageChanged =
+    patch.locale !== undefined && patch.locale !== state.settings.locale;
   state = await api.save(patch);
   update(state);
-  message(t("settings.saved"));
+  message(t(languageChanged ? "settings.languageSaved" : "settings.saved"));
 }
 function control(label, help, input) {
   const node = element("label", null, "control"),
@@ -113,12 +115,15 @@ function showView() {
     for (const [value, key] of [
       ["system", "settings.system"],
       ["zh-CN", "settings.chinese"],
+      ["en", "settings.english"],
+      ["ko", "settings.korean"],
     ]) {
       const option = element("option", t(key));
       option.value = value;
       language.append(option);
     }
     language.value = state.settings.locale;
+    language.id = "interface-language";
     language.addEventListener(
       "change",
       () => void run(() => save({ locale: language.value })),

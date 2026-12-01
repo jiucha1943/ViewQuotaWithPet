@@ -4,6 +4,11 @@ const { spawn } = require("node:child_process"),
   path = require("node:path"),
   os = require("node:os");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-smoke-"));
+// Keep the existing Chinese regression deterministic on every host language.
+fs.writeFileSync(
+  path.join(home, "settings.json"),
+  JSON.stringify({ locale: "zh-CN" }),
+);
 const executable = process.env.VIEWQUOTA_SMOKE_EXE || require("electron");
 const args = process.env.VIEWQUOTA_SMOKE_EXE
   ? ["--smoke"]
@@ -62,6 +67,26 @@ function launch(phase) {
         ),
       );
       if (!report.ok) throw Error("Restart smoke report failed");
+    }
+  }
+  if (!code) {
+    const settingsFile = path.join(home, "settings.json");
+    const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+    fs.writeFileSync(
+      settingsFile,
+      JSON.stringify({ ...settings, locale: "en" }),
+    );
+    for (const locale of ["en", "ko"]) {
+      code = await launch("locale-" + locale);
+      if (code) break;
+      const report = JSON.parse(
+        fs.readFileSync(
+          path.join(reportDirectory, "locale-" + locale + "-report.json"),
+          "utf8",
+        ),
+      );
+      if (!report.ok || report.locale !== locale)
+        throw Error("Localized UI smoke failed: " + locale);
     }
   }
   console.log("Isolated profile: " + home);

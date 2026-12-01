@@ -8,7 +8,7 @@
   "pet.delete": "删除导入角色",
   "pet.deleteConfirm": "删除“{0}”的应用内副本？当前角色会切回内置角色，原始 ZIP 不受影响。",
   "pet.use": "启用此角色",
-  "pet.current": "正在使用",
+  "pet.current": "正在使用：{0}",
   "pet.builtin": "内置",
   "pet.preview": "预览动作",
   "pet.fallback": "片段解析路径：{0}",

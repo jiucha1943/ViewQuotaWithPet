@@ -42,6 +42,20 @@ try {
   $quotaTestState.strings.unavailable = $quotaTestStrings.'taskbar.unavailable'
   $quotaTestState.strings.loading = $quotaTestStrings.'taskbar.loading'
   $quotaTestState.rows = $quotaTestRows.ToArray()
+  foreach ($quotaLocale in @('en','ko','zh-CN')) {
+    $quotaLocalized = Get-Content -LiteralPath (Join-Path $PSScriptRoot "../src/i18n/locales/ui.$quotaLocale.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $quotaTestState.strings.appName = $quotaLocalized.'app.name'
+    $quotaTestState.strings.title = $quotaLocalized.'taskbar.title'
+    $quotaTestState.strings.hint = $quotaLocalized.'taskbar.hint'
+    $quotaTestState.strings.remaining = $quotaLocalized.'taskbar.remaining'
+    $quotaTestState.strings.unavailable = $quotaLocalized.'taskbar.unavailable'
+    $quotaTestState.strings.loading = $quotaLocalized.'taskbar.loading'
+    $quotaTestWidget.UpdateState($quotaTestState)
+    if ($quotaTestWidget.Text -ne $quotaLocalized.'taskbar.title') { throw "Wrong title for $quotaLocale" }
+    foreach ($quotaText in @('taskbar.hint','taskbar.loading','taskbar.unavailable')) {
+      if (-not $quotaTestWidget.AccessibleName.Contains($quotaLocalized.$quotaText)) { throw "Missing native translation: $quotaLocale/$quotaText" }
+    }
+  }
   $quotaRenderCount = 0
   foreach ($quotaMode in @('full','compact','floating')) {
     $quotaTestState.mode = $quotaMode

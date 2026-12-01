@@ -43,11 +43,10 @@ window.petSettings = (() => {
         select.value = state().pets.some((p) => p.id === prior)
           ? prior
           : selected;
-        current.textContent =
-          t("pet.current") +
-          "：" +
-          (state().pets.find((p) => p.id === state().settings.pet.selectedId)
-            ?.displayName || t("pet.builtin"));
+        current.textContent = t("pet.current", [
+          state().pets.find((p) => p.id === state().settings.pet.selectedId)
+            ?.displayName || t("pet.builtin"),
+        ]);
         remove.disabled = Boolean(
           state().pets.find((p) => p.id === select.value)?.builtin,
         );

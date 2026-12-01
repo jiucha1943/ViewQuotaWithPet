@@ -98,6 +98,173 @@ async function run({
         `(()=>{const c=document.querySelector('canvas');if(!c||!c.width)return false;const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;return a.some((v,i)=>i%4===3&&v>0);})()`,
       );
     await until(() => painted(petWin));
+    if (process.env.VIEWQUOTA_SMOKE_PHASE?.startsWith("locale-")) {
+      const locale = process.env.VIEWQUOTA_SMOKE_PHASE.slice(7);
+      const resources = snapshot().i18n.resources;
+      assert.equal(snapshot().i18n.locale, locale);
+      assert.equal(config.read().locale, locale);
+      for (const adapter of registry.adapters) {
+        adapter.query = async () => ({
+          source: {
+            key: "mock",
+            label: "Smoke browser",
+            accountVerified: false,
+          },
+          windows: adapter.windows.map((w) => ({
+            windowId: w.id,
+            remainingPercent: 62,
+            resetAt: Date.now() + Math.min(w.durationMs, 3600000),
+          })),
+        });
+        adapter.parse = (raw) => raw;
+      }
+      for (const meta of runtime.monitor.metadata.values())
+        Object.assign(meta, {
+          lastAttempt: null,
+          backoffUntil: 0,
+          paused: null,
+        });
+      runtime.monitor.configure({
+        ...runtime.monitor.policy,
+        intervalMinutes: 0,
+        queryOnStartup: false,
+        providers: Object.fromEntries(
+          registry.adapters.map((p) => [p.id, true]),
+        ),
+      });
+      await runtime.monitor.refresh();
+      openSettings("general");
+      await until(
+        () => getWindows().settingsWindow?.webContents.isLoading() === false,
+      );
+      const win = getWindows().settingsWindow;
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "Boolean(document.querySelector('#interface-language'))",
+        ),
+      );
+      assert.deepEqual(
+        await win.webContents.executeJavaScript(
+          "[...document.querySelector('#interface-language').options].map(o=>o.value)",
+        ),
+        ["system", "zh-CN", "en", "ko"],
+      );
+      for (const section of ["general", "usage", "connections", "pets"]) {
+        await win.webContents.executeJavaScript(
+          "location.hash=" + JSON.stringify(section),
+        );
+        await until(() =>
+          win.webContents.executeJavaScript(
+            `document.querySelector('#title').textContent===t('nav.${section}')`,
+          ),
+        );
+        assert.equal(
+          await win.webContents.executeJavaScript(
+            "document.documentElement.lang",
+          ),
+          locale,
+        );
+        assert.equal(
+          await win.webContents.executeJavaScript(
+            "document.querySelector('#title').textContent",
+          ),
+          resources["nav." + section],
+        );
+        assert.equal(
+          await win.webContents.executeJavaScript(
+            "document.documentElement.scrollWidth<=innerWidth",
+          ),
+          true,
+        );
+        if (section === "pets") await until(() => painted(win));
+        fs.writeFileSync(
+          path.join(output, `locale-${locale}-${section}.png`),
+          (await capture(win)).toPNG(),
+        );
+      }
+      checks.push(
+        "persisted language renders all four settings pages without horizontal overflow",
+      );
+      assert.equal(
+        await win.webContents.executeJavaScript(
+          "document.querySelector('#pet-action').options.length",
+        ),
+        13,
+      );
+      openPopup();
+      await until(() => getWindows().popup?.webContents.isLoading() === false);
+      const popup = getWindows().popup;
+      await until(() =>
+        popup.webContents.executeJavaScript(
+          "Boolean(document.querySelector('#last-success-query'))",
+        ),
+      );
+      assert.ok(
+        await popup.webContents.executeJavaScript(
+          "document.querySelector('#last-success-query').textContent===t('usage.lastSuccess',[date(state.monitor.lastSuccessAt)])",
+        ),
+      );
+      assert.deepEqual(
+        await popup.webContents.executeJavaScript(
+          "[...document.querySelectorAll('#cards h2')].map(n=>n.textContent)",
+        ),
+        snapshot().definitions.map((p) => p.label),
+      );
+      assert.ok(
+        await popup.webContents.executeJavaScript(
+          "document.querySelector('#schedule').getBoundingClientRect().bottom<=innerHeight",
+        ),
+      );
+      fs.writeFileSync(
+        path.join(output, `locale-${locale}-popup.png`),
+        (await capture(popup)).toPNG(),
+      );
+      checks.push(
+        "provider names, periods, dates and fixed popup footer use the selected language",
+      );
+      const imageFailure = await win.webContents.executeJavaScript(`(async()=>{
+        const OriginalImage=window.Image;try{
+          window.Image=class{set src(value){queueMicrotask(()=>this.onerror());}};
+          await run(()=>new PetCanvas(document.createElement('canvas')).load({images:{broken:'invalid'}}));
+          return document.querySelector('#message').textContent;
+        }finally{window.Image=OriginalImage;}
+      })()`);
+      assert.equal(imageFailure, resources["pet.imageDecodeFailed"]);
+      checks.push("image loading failure displays the selected language");
+      const attempts = runtime.monitor
+        .snapshot()
+        .providers.map((p) => p.lastAttempt);
+      const next = locale === "en" ? "ko" : "zh-CN";
+      await win.webContents.executeJavaScript("location.hash='general'");
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "Boolean(document.querySelector('#interface-language'))",
+        ),
+      );
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#interface-language').value=${JSON.stringify(next)};document.querySelector('#interface-language').dispatchEvent(new Event('change'));`,
+      );
+      await until(() => config.read().locale === next);
+      await until(() =>
+        win.webContents.executeJavaScript(
+          "document.querySelector('#message').textContent===t('settings.languageSaved')",
+        ),
+      );
+      assert.equal(snapshot().i18n.locale, locale);
+      assert.deepEqual(
+        runtime.monitor.snapshot().providers.map((p) => p.lastAttempt),
+        attempts,
+      );
+      checks.push(
+        "language selection persists for next restart without mixing this session's language or querying quotas",
+      );
+      fs.writeFileSync(
+        path.join(output, `locale-${locale}-report.json`),
+        JSON.stringify({ ok: true, locale, checks, displayScale }, null, 2),
+      );
+      app.quit();
+      return;
+    }
     if (process.env.VIEWQUOTA_SMOKE_PHASE === "restart") {
       const receipt = JSON.parse(
         fs.readFileSync(

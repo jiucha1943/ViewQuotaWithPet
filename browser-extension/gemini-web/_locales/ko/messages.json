@@ -1,0 +1,41 @@
+{
+  "language_code": { "message": "ko" },
+  "title": { "message": "ViewQuotaWithPet · Gemini" },
+  "name": { "message": "ViewQuotaWithPet Gemini 웹 브리지" },
+  "description": {
+    "message": "브라우저의 기존 로그인으로 Gemini 웹 한도를 읽으며, 페어링된 ViewQuotaWithPet의 지시가 있을 때만 조회합니다."
+  },
+  "help": {
+    "message": "ViewQuotaWithPet 설정 → 사용량에서 Gemini 웹을 켠 뒤, 연결에서 페어링 코드를 생성해 주세요. 확장 프로그램은 자체적으로 Google 예약 조회를 하지 않습니다. 브라우저가 실행 중이어야 합니다."
+  },
+  "identity": {
+    "message": "이 확장 프로그램은 브라우저 출처만 확인하며, 특정 Google 계정은 확인할 수 없습니다. 계정 하나만 로그인된 브라우저 프로필을 사용하는 것을 권장합니다."
+  },
+  "profile": { "message": "브라우저 출처 이름 (직접 지정)" },
+  "code": { "message": "페어링 코드 (2분간 유효)" },
+  "pair": { "message": "페어링" },
+  "disconnect": { "message": "이 확장 프로그램 연결 해제" },
+  "pair_error": {
+    "message": "페어링에 실패했습니다. ViewQuotaWithPet에서 Gemini 웹 조회가 켜져 있는지 확인하고 새 페어링 코드를 생성해 주세요."
+  },
+  "state_unpaired": { "message": "페어링되지 않음" },
+  "state_ready": { "message": "페어링됨 · ViewQuotaWithPet의 조회 대기 중" },
+  "state_offline": {
+    "message": "ViewQuotaWithPet이 실행 중이 아니거나 웹 조회가 꺼져 있거나 연결할 수 없습니다"
+  },
+  "state_querying": { "message": "웹 한도 읽는 중" },
+  "state_auth": {
+    "message": "로그인이 만료되었습니다. 웹에서 처리한 뒤 ViewQuotaWithPet에서 다시 연결해 주세요"
+  },
+  "state_permission": {
+    "message": "권한이 없습니다. 문제를 해결한 뒤 ViewQuotaWithPet에서 다시 연결해 주세요"
+  },
+  "state_parse": { "message": "웹 한도 형식을 인식할 수 없습니다" },
+  "state_network": { "message": "조회가 실패했거나 시간이 초과되었습니다" },
+  "state_rate_limit": {
+    "message": "조회 빈도가 제한되었습니다. ViewQuotaWithPet이 다시 시도할 때까지 기다려 주세요"
+  },
+  "state_account_changed": {
+    "message": "출처가 변경되었습니다. 다시 연결해 주세요"
+  }
+}

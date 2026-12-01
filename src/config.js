@@ -3,6 +3,7 @@ const fs = require("node:fs"),
 const { normalizePolicy } = require("./usage-policy");
 const { normalizePet } = require("./pets/config");
 const { normalizeDisplay } = require("./quota-display");
+const { localeOptions } = require("./i18n");
 function createConfig(directory) {
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, "settings.json");
@@ -32,6 +33,7 @@ function createConfig(directory) {
     taskbarUsageVisible: true,
     openAtLogin: false,
     ...value,
+    locale: localeOptions.includes(value.locale) ? value.locale : "system",
     usageQuery: normalized,
     pet: normalizePet(value.pet),
     quotaDisplay: normalizeDisplay(value.quotaDisplay),

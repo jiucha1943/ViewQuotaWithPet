@@ -1,5 +1,5 @@
 const message = (key) => chrome.i18n.getMessage(key) || key;
-document.documentElement.lang = chrome.i18n.getUILanguage();
+document.documentElement.lang = message("language_code");
 document.querySelectorAll("[data-message]").forEach((node) => {
   node.textContent = message(node.dataset.message);
 });

@@ -220,7 +220,7 @@ test("packaged extension has restricted host permissions, no Google credential A
     fs.readFileSync(path.join(root, "_locales/zh_CN/messages.json")),
   );
   assert.ok(zh.name.message.includes("ViewQuotaWithPet"));
-  assert.equal(manifest.default_locale, "zh_CN");
+  assert.equal(manifest.default_locale, "en");
   const pkg = require("../package.json");
   assert.ok(
     pkg.build.extraResources.some(

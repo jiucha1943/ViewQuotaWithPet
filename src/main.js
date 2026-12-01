@@ -12,7 +12,12 @@ const {
 } = require("electron");
 const path = require("node:path");
 const { createConfig } = require("./config"),
-  { t, setLocale, snapshot: languageSnapshot } = require("./i18n");
+  {
+    t,
+    setLocale,
+    localeOptions,
+    snapshot: languageSnapshot,
+  } = require("./i18n");
 const { GeminiWebBridge } = require("./gemini-web-bridge"),
   { createBuiltins } = require("./providers/builtin"),
   { createRuntime } = require("./runtime"),
@@ -254,7 +259,7 @@ function refreshTray() {
 }
 async function start() {
   config = createConfig(app.getPath("userData"));
-  setLocale(config.read().locale);
+  setLocale(config.read().locale, app.getLocale());
   bridge = new GeminiWebBridge({
     ...(smoke ? { port: 0 } : {}),
     loadPair: () => config.loadPair(),
@@ -306,10 +311,7 @@ async function start() {
       )
     )
       throw Error(t("common.invalid"));
-    if (
-      patch.locale !== undefined &&
-      !["system", "zh-CN"].includes(patch.locale)
-    )
+    if (patch.locale !== undefined && !localeOptions.includes(patch.locale))
       throw Error(t("common.invalid"));
     for (const key of ["openAtLogin", "taskbarUsageVisible"])
       if (patch[key] !== undefined && typeof patch[key] !== "boolean")
@@ -341,7 +343,8 @@ async function start() {
         });
     }
     config.save(patch);
-    if (patch.locale) setLocale(patch.locale);
+    // Apply the selected language at the next start so cached provider messages,
+    // native hints and all windows use one consistent language for this run.
     if (patch.usageQuery) runtime.monitor.configure(patch.usageQuery);
     if (patch.pet) pets.apply(patch.pet);
     if (patch.quotaDisplay) taskbar?.setDisplay(patch.quotaDisplay);

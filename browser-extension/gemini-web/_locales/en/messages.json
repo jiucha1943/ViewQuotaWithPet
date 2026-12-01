@@ -1,0 +1,39 @@
+{
+  "language_code": { "message": "en" },
+  "title": { "message": "ViewQuotaWithPet · Gemini" },
+  "name": { "message": "ViewQuotaWithPet Gemini Web Bridge" },
+  "description": {
+    "message": "Reads Gemini Web quotas using your browser's existing sign-in, only when instructed by a paired ViewQuotaWithPet app."
+  },
+  "help": {
+    "message": "Enable Gemini Web in ViewQuotaWithPet Settings → Usage, then generate a pairing code under Connections. This extension does not schedule Google queries on its own. Keep your browser running."
+  },
+  "identity": {
+    "message": "This extension identifies the browser source, not the specific Google account. Use a browser profile signed in to only one account."
+  },
+  "profile": { "message": "Browser source name (choose your own)" },
+  "code": { "message": "Pairing code (valid for two minutes)" },
+  "pair": { "message": "Pair" },
+  "disconnect": { "message": "Disconnect this extension" },
+  "pair_error": {
+    "message": "Pairing failed. Make sure Gemini Web queries are enabled in ViewQuotaWithPet, then generate a new pairing code."
+  },
+  "state_unpaired": { "message": "Not paired" },
+  "state_ready": { "message": "Paired; waiting for ViewQuotaWithPet to query" },
+  "state_offline": {
+    "message": "ViewQuotaWithPet is not running, Web queries are disabled, or the connection is unavailable"
+  },
+  "state_querying": { "message": "Reading Web quotas" },
+  "state_auth": {
+    "message": "Sign-in expired. Resolve this on the website, then reconnect in ViewQuotaWithPet"
+  },
+  "state_permission": {
+    "message": "Permission unavailable. Resolve this, then reconnect in ViewQuotaWithPet"
+  },
+  "state_parse": { "message": "Web quota format not recognized" },
+  "state_network": { "message": "Query failed or timed out" },
+  "state_rate_limit": {
+    "message": "Query rate limited. Wait for ViewQuotaWithPet to schedule a retry"
+  },
+  "state_account_changed": { "message": "The source changed. Please reconnect" }
+}
