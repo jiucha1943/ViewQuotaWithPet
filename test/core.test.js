@@ -251,7 +251,11 @@ test("startup runs once, zero interval disables scheduling, cooldown is shared",
   await h.monitor.refresh();
   assert.deepEqual(h.calls, ["fixture"]);
   assert.equal(h.timers.size, 0);
-  h.advance(60000);
+  assert.equal(h.monitor.snapshot().providers[0].cooldownUntil, 130000);
+  h.advance(29999);
+  await h.monitor.refresh();
+  assert.equal(h.calls.length, 1);
+  h.advance(1);
   await h.monitor.refresh();
   assert.equal(h.calls.length, 2);
   h.monitor.stop();
@@ -282,7 +286,38 @@ test("concurrent refreshes share one request; disabled providers reject late res
   });
   await Promise.all([a, b]);
   assert.equal(h.monitor.snapshot().providers[0].disabled, true);
+  assert.equal(h.monitor.snapshot().lastSuccessAt, null);
   assert.deepEqual(h.monitor.snapshot().providers[0].windows, []);
+  h.monitor.stop();
+});
+
+test("global latest success changes only on actual success and survives failed attempts and provider removal", async () => {
+  const h = harness();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, null);
+  await h.monitor.refresh();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 100000);
+  h.advance(1000);
+  await h.monitor.refresh();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 100000);
+  h.advance(29000);
+  h.setResult({
+    failure: { kind: "parse" },
+    usage: { error: "parse", windows: [] },
+  });
+  await h.monitor.refresh();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 100000);
+  assert.equal(h.monitor.snapshot().providers[0].updatedAt, null);
+  h.setResult({ usage: { windows: [] } });
+  h.advance(30000);
+  await h.monitor.refresh();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 160000);
+  h.monitor.configure({
+    ...h.monitor.policy,
+    providers: { fixture: false, extra: false },
+  });
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 160000);
+  await h.monitor.refresh();
+  assert.equal(h.monitor.snapshot().lastSuccessAt, 160000);
   h.monitor.stop();
 });
 test("authentication pauses persist and only reconnect recovers after cooldown", async () => {
@@ -293,10 +328,14 @@ test("authentication pauses persist and only reconnect recovers after cooldown",
   });
   await h.monitor.refresh();
   assert.equal(h.saved.fixture.paused, "auth");
-  h.advance(60000);
+  h.advance(29999);
   await h.monitor.refresh();
   assert.equal(h.calls.length, 1);
+  await h.monitor.reconnect("fixture");
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.saved.fixture.paused, "auth");
   h.setResult({ usage: { windows: [] } });
+  h.advance(1);
   await h.monitor.reconnect("fixture");
   assert.equal(h.calls.length, 2);
   assert.equal(h.saved.fixture.paused, null);

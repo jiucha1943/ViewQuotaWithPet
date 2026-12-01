@@ -144,7 +144,7 @@ test("configured jitter changes actual schedule, zero is deterministic, equality
   assert.equal(none.monitor.nextAt, now + 7 * 60000);
   none.monitor.stop();
   const equal = scheduler(1, 1, 0);
-  assert.equal([...equal.timers.values()][0].delay, 60000);
+  assert.equal([...equal.timers.values()][0].delay, 30000);
   equal.monitor.stop();
   const changed = scheduler(7, 2, 0);
   changed.monitor.configure({ ...changed.monitor.policy, jitterMinutes: 1 });

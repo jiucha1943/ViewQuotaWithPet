@@ -224,8 +224,48 @@ code {
 body.popup aside {
   display: none;
 }
+body.popup {
+  height: 100vh;
+  overflow: hidden;
+}
+body.popup .layout {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
 body.popup main {
   padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+body.popup main > header {
+  flex: none;
+  margin-bottom: 16px;
+}
+body.popup #content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+body.popup #schedule {
+  flex: none;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+body.popup #message {
+  flex: none;
+  min-height: 0;
+  margin: 6px 0 0;
+}
+body.popup #message:empty {
+  display: none;
 }
 body.popup h1 {
   font-size: 18px;

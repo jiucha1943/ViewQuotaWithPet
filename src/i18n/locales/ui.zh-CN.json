@@ -43,6 +43,8 @@
   "usage.startupOnly": "启动时尝试一次，也可手动查询",
   "usage.scheduleWaiting": "查询中，等待安排下一周期",
   "usage.last": "最近查询：{0}",
+  "usage.lastSuccess": "最近成功查询：{0}",
+  "usage.lastSuccessNone": "最近成功查询：尚无记录",
   "usage.remaining": "剩余 {0}%",
   "usage.resets": "{0} 重置",
   "usage.timeLeft": "距重置 {0}",
@@ -87,7 +89,7 @@
   "query.error.account-changed": "查询期间账号发生变化，请重新连接。",
   "query.error.aborted": "查询已取消",
   "usage.jitter": "随机偏移上限（±分钟）",
-  "usage.jitterHelp": "每轮在正负上限内随机取值。0 表示不偏移；自动间隔大于 0 时，上限不得大于间隔。实际查询仍遵守至少 60 秒冷却。",
+  "usage.jitterHelp": "每轮在正负上限内随机取值。0 表示不偏移；自动间隔大于 0 时，上限不得大于间隔。实际查询仍遵守至少 30 秒冷却。",
   "usage.timerPaused": "额度已满，等待使用后开始计时",
   "query.invalidJitter": "随机偏移必须为非负整数分钟；自动查询间隔大于 0 时，偏移上限不得大于间隔。"
 }

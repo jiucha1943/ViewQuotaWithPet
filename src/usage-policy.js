@@ -1,6 +1,6 @@
 const { t } = require("./i18n");
 const { definitions } = require("./provider-definitions");
-const COOLDOWN_MS = 60000;
+const COOLDOWN_MS = 30000;
 const MAX_MINUTES = Math.floor(Number.MAX_SAFE_INTEGER / 60000);
 const validMinutes = (value) =>
   Number.isSafeInteger(value) && value >= 0 && value <= MAX_MINUTES;

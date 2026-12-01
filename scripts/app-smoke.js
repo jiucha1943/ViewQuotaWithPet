@@ -369,6 +369,32 @@ async function run({
       ),
     );
     checks.push("quota popup renders all registered windows");
+    const footerBefore = await popup.webContents.executeJavaScript(`(()=>{
+      const content=document.querySelector('#content'),footer=document.querySelector('#schedule'),header=document.querySelector('main>header');
+      const rect=node=>{const r=node.getBoundingClientRect();return {top:r.top,bottom:r.bottom};};
+      return {footer:rect(footer),header:rect(header),viewport:innerHeight,scrollable:content.scrollHeight>content.clientHeight,
+        perSourceTimes:[...document.querySelectorAll('#cards>.card')].every(c=>c.textContent.includes('最近查询：')),
+        latest:document.querySelector('#last-success-query').textContent===t('usage.lastSuccess',[date(state.monitor.lastSuccessAt)])};
+    })()`);
+    assert.equal(footerBefore.scrollable, true);
+    assert.equal(footerBefore.perSourceTimes, true);
+    assert.equal(footerBefore.latest, true);
+    const footerAfter = await popup.webContents.executeJavaScript(`(()=>{
+      const content=document.querySelector('#content');content.scrollTop=content.scrollHeight;
+      const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom};};
+      return {footer:rect('#schedule'),header:rect('main>header'),content:rect('#content'),scrollTop:content.scrollTop,
+        bodyScroll:document.scrollingElement.scrollTop,viewport:innerHeight,lastCard:rect('#cards>.card:last-child')};
+    })()`);
+    assert.ok(footerAfter.scrollTop > 0);
+    assert.deepEqual(footerAfter.footer, footerBefore.footer);
+    assert.deepEqual(footerAfter.header, footerBefore.header);
+    assert.equal(footerAfter.bodyScroll, 0);
+    assert.ok(footerAfter.content.bottom <= footerAfter.footer.top);
+    assert.ok(footerAfter.footer.bottom <= footerAfter.viewport);
+    assert.ok(footerAfter.lastCard.bottom <= footerAfter.content.bottom + 1);
+    checks.push(
+      "popup keeps next query and latest success fixed below scrolling cards while each provider retains its own time",
+    );
     fs.writeFileSync(
       path.join(output, "popup.png"),
       (await capture(popup)).toPNG(),

@@ -387,13 +387,27 @@ function renderCards() {
 function renderSchedule() {
   if (!state) return;
   const m = state.monitor;
-  $("#schedule").textContent = m.nextAt
+  const nextText = m.nextAt
     ? t("usage.next", [date(m.nextAt)])
     : m.providers.some((p) => p.loading)
       ? t("usage.scheduleWaiting")
       : m.intervalMinutes
         ? t("usage.noPlan")
         : t(m.policy.queryOnStartup ? "usage.startupOnly" : "usage.manualOnly");
+  const next = element("div", nextText);
+  next.id = "next-query";
+  const lines = [next];
+  if (view === "popup") {
+    const last = element(
+      "div",
+      Number.isFinite(m.lastSuccessAt) && m.lastSuccessAt > 0
+        ? t("usage.lastSuccess", [date(m.lastSuccessAt)])
+        : t("usage.lastSuccessNone"),
+    );
+    last.id = "last-success-query";
+    lines.push(last);
+  }
+  $("#schedule").replaceChildren(...lines);
 }
 function update(value) {
   state = value;

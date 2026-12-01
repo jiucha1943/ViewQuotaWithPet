@@ -36,6 +36,7 @@ class UsageMonitor extends EventEmitter {
     this.metadata = new Map();
     this.running = false;
     this.nextAt = null;
+    this.lastSuccessAt = null;
     this.timer = null;
     for (const loader of loaders) {
       const old = savedState[loader.id] || {};
@@ -100,6 +101,7 @@ class UsageMonitor extends EventEmitter {
       intervalMinutes: this.policy.intervalMinutes,
       intervalMs: this.policy.intervalMinutes * 60000,
       nextAt: this.nextAt,
+      lastSuccessAt: this.lastSuccessAt,
     };
   }
   publish() {
@@ -213,6 +215,8 @@ class UsageMonitor extends EventEmitter {
             const windows = result.usage?.windows || [];
             const failure = result.failure;
             const error = result.usage?.error || null;
+            const completedAt = this.now();
+            if (!failure && !error) this.lastSuccessAt = completedAt;
             const old = this.rows.get(id);
             const canKeep =
               Boolean(account) &&
@@ -258,7 +262,7 @@ class UsageMonitor extends EventEmitter {
               stale: Boolean(error && canKeep && old.windows.length),
               error,
               failureKind: failure?.kind || null,
-              updatedAt: !error ? this.now() : canKeep ? old.updatedAt : null,
+              updatedAt: !error ? completedAt : canKeep ? old.updatedAt : null,
             });
           })
           .catch(() => {
