@@ -12,7 +12,7 @@
   "pet.builtin": "内置",
   "pet.preview": "预览动作",
   "pet.fallback": "片段解析路径：{0}",
-  "pet.unsupportedFormat": "专属动画描述版本不受支持，请使用 viewquota.json v2，以 clips 和小写连字符片段名定义资源。通用九行包无需转换。",
+  "pet.unsupportedFormat": "专属动画描述版本不受支持，请使用 viewquota.json v3，以 atlases 和片段的 atlas／row 定义资源。旧专属 v1／v2 不再支持，通用九行包无需转换。",
   "pet.scale": "角色大小（%）",
   "pet.longBreak": "未消耗额度阈值（分钟）",
   "pet.longBreakHelp": "默认 180 分钟。仅在完整查询后确认是否进入休息，额度减少才表示恢复使用。观察从本次启动开始。",

@@ -27,6 +27,7 @@ function files(directory) {
 const names = [
   ...files(path.join(root, "src")),
   path.join(root, "scripts/app-smoke.js"),
+  path.join(root, "scripts/pet-topmost-smoke.js"),
   ...["LICENSE", "THIRD_PARTY_NOTICES.md", "build/icon.png"].map((n) =>
     path.join(root, n),
   ),

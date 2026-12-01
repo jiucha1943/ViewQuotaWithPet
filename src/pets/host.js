@@ -11,6 +11,7 @@ const { PetPackages } = require("./packages"),
   { ClipResources } = require("./clip-resources"),
   { PetPlayer } = require("./player"),
   { PetPointer } = require("./pointer"),
+  { PetTopmost } = require("./topmost"),
   { RandomActions } = require("./random"),
   { QuotaAnimations } = require("./events"),
   { t } = require("../i18n");
@@ -137,6 +138,9 @@ class PetHost {
         backgroundThrottling: !smoke,
       },
     });
+    this.topmost = new PetTopmost(this.window, {
+      enabled: () => !this.disposed && this.config.read().pet.visible,
+    });
     this.place(position, true);
     this.window.setMenuBarVisibility(false);
     this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -233,6 +237,7 @@ class PetHost {
     } finally {
       if (resize) this.window.setResizable(false);
     }
+    if (resize) this.topmost.refresh();
   }
   startTracking() {
     this.stopTracking();
@@ -314,6 +319,7 @@ class PetHost {
   }
   dispose() {
     this.disposed = true;
+    this.topmost.dispose();
     this.stopTracking();
     this.pointer.cancel();
     this.random.dispose();

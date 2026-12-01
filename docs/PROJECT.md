@@ -42,6 +42,8 @@ ViewQuotaWithPet 是以 AI 服务额度监测和直观展示为核心的桌面�
 
 0.4.1 将启动问候 Greeting、单击 Clicked、双击 DoubleClicked、查询 Query 与随机 Random1／Random2 分开。Query 请求 query 并退化至 review；随机片段分别沿 random1 → clicked → waving、random2 → double-clicked → jumping 查找。不同动画即使使用同一素材也独立起播。
 
+0.5.0 使用专属资源 v3：多张统一网格扩展图集，以 0 基图集号／行号定义片段；扩展默认时长固定为 155 ms，数组覆盖超长截断、不足补默认。每个片段整体封装图片帧与时长，退化不建立逐帧对应关系。基础九行格式与时序保持不变，旧专属 v1／v2 不再支持。
+
 LongBreak 按全部已启用额度整体判定，默认阈值 3 小时；只有额度减少才算检测到消耗，增加和本地推算不结束休息。随机 Random1、Random2 默认间隔范围为 10～30 分钟。
 
 完整动作、回退、优先级和边界见 [动画行为](ANIMATION_PLAN.md)。0.2.0 已实现独立播放器、额度事件、鼠标交互、随机互动、Qingya 内置资源与 ZIP 导入管理。新增角色与动画设置；专属资源格式见 [资源包规格](PET_PACKAGES.md)。

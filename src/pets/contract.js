@@ -26,6 +26,8 @@
     [120, 120, 120, 120, 120, 220],
     [150, 150, 150, 150, 150, 280],
   ];
+  // Fixed v3 extension default, independent of base-row timings and fallbacks.
+  const extensionFrameDurationMs = 155;
   function baseClips(sheet, frameCounts = counts) {
     return Object.fromEntries(
       slots.map((name, row) => [
@@ -50,5 +52,5 @@
   Object.freeze(counts);
   for (const row of timings) Object.freeze(row);
   Object.freeze(timings);
-  return { slots, counts, timings, baseClips };
+  return { slots, counts, timings, baseClips, extensionFrameDurationMs };
 });

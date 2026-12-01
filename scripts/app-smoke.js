@@ -163,6 +163,16 @@ async function run({
       app.quit();
       return;
     }
+    if (process.platform === "win32") {
+      const topmost = await require("./pet-topmost-smoke").run();
+      fs.writeFileSync(
+        path.join(output, "pet-topmost-report.json"),
+        JSON.stringify(topmost, null, 2),
+      );
+      checks.push(
+        "native topmost demotion and competing peer recover without focus or geometry changes; hidden pet remains hidden",
+      );
+    }
     function dragWithoutGrowing(steps = 160) {
       const before = petWin.getSize(),
         scale = config.read().pet.scale,
@@ -608,12 +618,30 @@ async function run({
       (await capture(petWin)).toPNG(),
     );
     const previousFixture = process.env.VIEWQUOTA_IMPORT_FIXTURE;
-    const v2Fixture = path.join(process.env.VIEWQUOTA_HOME, "v2-fixture.zip"),
+    const v3Fixture = path.join(process.env.VIEWQUOTA_HOME, "v3-fixture.zip"),
       oldFixture = path.join(process.env.VIEWQUOTA_HOME, "v1-fixture.zip");
     const png = fs.readFileSync(
       path.join(__dirname, "../src/assets/pets/qingya/spritesheet.png"),
     );
-    const makePack = (id, description) =>
+    const { nativeImage } = require("electron");
+    const original = nativeImage.createFromBuffer(png);
+    const makeAtlas = (rows) => {
+      const bytes = Buffer.alloc(1536 * 1872 * 4);
+      for (const [destination, source] of rows)
+        original
+          .crop({ x: 0, y: source * 208, width: 1536, height: 208 })
+          .toBitmap()
+          .copy(bytes, destination * 208 * 1536 * 4);
+      return nativeImage
+        .createFromBitmap(bytes, { width: 1536, height: 1872 })
+        .toPNG();
+    };
+    const extras0 = makeAtlas([
+        [0, 3],
+        [4, 0],
+      ]),
+      extras1 = makeAtlas([[8, 4]]);
+    const makePack = (id, description, extraImages = []) =>
       petZip([
         [
           "pet.json",
@@ -625,53 +653,59 @@ async function run({
         ],
         ["sprite.png", png],
         ["viewquota.json", JSON.stringify(description)],
+        ...extraImages,
       ]);
-    const custom = {
-      sheet: "sprite.png",
-      frames: [{ x: 0, y: 624, width: 192, height: 208, durationMs: 150 }],
-    };
     fs.writeFileSync(
-      v2Fixture,
-      makePack("migration-v2", {
-        format: "viewquotawithpet",
-        version: 2,
-        clips: {
-          "use-up": custom,
-          clicked: custom,
-          query: custom,
-          random2: custom,
-          "long-break": {
-            ...custom,
-            frames: [{ ...custom.frames[0], y: 0, durationMs: 400 }],
+      v3Fixture,
+      makePack(
+        "migration-v3",
+        {
+          format: "viewquotawithpet",
+          version: 3,
+          atlases: ["extras_0.png", "extras_1.png"],
+          clips: {
+            "use-up": { atlas: 0, row: 0, frameDurationsMs: [150] },
+            clicked: {
+              atlas: 0,
+              row: 0,
+              frameDurationsMs: [100, 100, 100, 200, 999],
+            },
+            query: { atlas: 1, row: 8 },
+            random2: { atlas: 0, row: 0 },
+            "long-break": { atlas: 0, row: 4, frameDurationsMs: [400] },
           },
         },
-      }),
+        [
+          ["extras_0.png", extras0],
+          ["extras_1.png", extras1],
+        ],
+      ),
     );
     fs.writeFileSync(
       oldFixture,
       makePack("migration-v1", {
         format: "viewquotawithpet",
         version: 1,
-        animations: { UseUp: custom },
+        animations: { UseUp: { sheet: "sprite.png", frames: [] } },
       }),
     );
     try {
-      process.env.VIEWQUOTA_IMPORT_FIXTURE = v2Fixture;
+      process.env.VIEWQUOTA_IMPORT_FIXTURE = v3Fixture;
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-import').click()",
       );
       await until(() =>
         win.webContents.executeJavaScript(
-          "document.querySelector('#pet-select').value==='migration-v2' && document.querySelector('#message').textContent.includes('导入成功')",
+          "document.querySelector('#pet-select').value==='migration-v3' && document.querySelector('#message').textContent.includes('导入成功')",
         ),
       );
       assert.equal(pets.player.resources.id, "qingya");
       pets.packages.cache.clear();
       const { ClipResources } = require("../src/pets/clip-resources");
       assert.equal(
-        new ClipResources(pets.packages.load("migration-v2")).findExit("use-up")
+        new ClipResources(pets.packages.load("migration-v3")).findExit("use-up")
           .frames[0].y,
-        624,
+        0,
       );
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-action').value='UseUp';document.querySelector('#pet-action').dispatchEvent(new Event('change'))",
@@ -684,11 +718,15 @@ async function run({
       await win.webContents.executeJavaScript(
         "document.querySelector('#pet-use').click()",
       );
-      await until(() => pets.player.resources.id === "migration-v2");
+      await until(() => pets.player.resources.id === "migration-v3");
       pets.player.request("UseUp");
       assert.equal(pets.player.snapshot().clip.resolved, "use-up");
       assert.equal(pets.player.snapshot().clip.loop, false);
-      assert.equal(pets.player.snapshot().clip.durationMs, 150);
+      assert.equal(pets.player.snapshot().clip.durationMs, 615);
+      assert.deepEqual(
+        pets.player.snapshot().clip.frames.map((f) => f.durationMs),
+        [150, 155, 155, 155],
+      );
       pets.player.cancel(pets.player.active?.token);
       for (const [name, path] of [
         ["Greeting", ["greeting", "waving"]],
@@ -700,11 +738,18 @@ async function run({
         pets.player.request(name);
         assert.deepEqual(pets.player.snapshot().clip.path, path);
         assert.equal(pets.player.snapshot().clip.loop, name === "Query");
+        if (name === "Clicked" || name === "Random1")
+          assert.equal(pets.player.snapshot().clip.durationMs, 500);
+        if (name === "Query") {
+          assert.equal(pets.player.snapshot().clip.frames[0].y, 8 * 208);
+          assert.equal(pets.player.snapshot().clip.durationMs, 775);
+        }
         pets.player.cancel(pets.player.active?.token);
       }
       pets.player.setBase("LongBreak");
       assert.equal(pets.player.snapshot().clip.resolved, "long-break");
       assert.equal(pets.player.snapshot().clip.loop, true);
+      assert.equal(pets.player.snapshot().clip.durationMs, 1175);
       pets.player.setBase("Idle");
       await win.webContents.executeJavaScript(
         "window.confirm=()=>true;document.querySelector('#pet-delete').click()",
@@ -721,13 +766,13 @@ async function run({
       );
       await until(() =>
         win.webContents.executeJavaScript(
-          "document.querySelector('#message').textContent.includes('viewquota.json v2')",
+          "document.querySelector('#message').textContent.includes('viewquota.json v3')",
         ),
       );
       assert.equal(pets.packages.list().length, 1);
       assert.equal(pets.player.resources.id, "qingya");
       checks.push(
-        "real v2 ZIP imports, previews and uses custom clips; deletion restores fallback and v1 is explicitly rejected",
+        "real v3 multi-atlas ZIP imports and reloads rows with padded/truncated timings; whole-clip fallback and deletion work and v1 is rejected",
       );
     } finally {
       if (previousFixture)

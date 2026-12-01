@@ -42,6 +42,37 @@ function files(id = "fixture") {
     ["sprite.png", png],
   ]);
 }
+function v3Fixture(id = "fixture") {
+  const data = files(id),
+    first = bitmap([5, 0, 0, 0, 0, 0, 0, 0, 2]),
+    second = bitmap([0, 0, 0, 3, 0, 0, 0, 0, 0]);
+  data.set("extras_0.png", Buffer.concat([png, Buffer.from([1])]));
+  data.set("extras_1.png", Buffer.concat([png, Buffer.from([2])]));
+  return {
+    data,
+    first,
+    second,
+    decode: (bytes) => ({
+      width: 1536,
+      height: 1872,
+      bitmap:
+        bytes.length === 24 ? pixels : bytes.at(-1) === 1 ? first : second,
+    }),
+  };
+}
+function manifest(data, clips, atlases = ["extras_0.png", "extras_1.png"]) {
+  data.set(
+    "viewquota.json",
+    Buffer.from(
+      JSON.stringify({
+        format: "viewquotawithpet",
+        version: 3,
+        atlases,
+        clips,
+      }),
+    ),
+  );
+}
 function zip(entries) {
   let offset = 0;
   const local = [],
@@ -112,15 +143,17 @@ test("nine rows accept variable leading frame counts, reject holes and empty act
     /badPackage/,
   );
 });
-test("project manifest validates extension rectangles and timings with missing-name fallback", () => {
+test("project v3 manifest resolves atlas rows and keeps missing-name fallback", () => {
   const data = files(),
     extra = {
       format: "viewquotawithpet",
-      version: 2,
+      version: 3,
+      atlases: ["sprite.png"],
       clips: {
         "use-up": {
-          sheet: "sprite.png",
-          frames: [{ x: 0, y: 0, width: 192, height: 208, durationMs: 500 }],
+          atlas: 0,
+          row: 0,
+          frameDurationsMs: [500],
         },
       },
     };
@@ -134,13 +167,181 @@ test("project manifest validates extension rectangles and timings with missing-n
     resolveAnimation(new ClipResources(pack), "LongBreak").resolved,
     "waiting",
   );
-  extra.clips["use-up"].frames[0].x = 1536;
+  extra.clips["use-up"].row = 9;
   data.set("viewquota.json", Buffer.from(JSON.stringify(extra)));
   assert.throws(() => validatePackage(data, decode), /badPackage/);
-  extra.clips["use-up"].frames[0].x = 0;
+  extra.clips["use-up"].row = 0;
   extra.version = 1;
   data.set("viewquota.json", Buffer.from(JSON.stringify(extra)));
   assert.throws(() => validatePackage(data, decode), /unsupportedFormat/);
+});
+
+test("v3 shares rows while keeping independent durations, whole-clip fallback and immutable frames", () => {
+  const fixture = v3Fixture();
+  manifest(fixture.data, {
+    greeting: { atlas: 0, row: 0, frameDurationsMs: [100, 200] },
+    clicked: { atlas: 0, row: 0 },
+    random1: {
+      atlas: 1,
+      row: 3,
+      frameDurationsMs: [300, 400, 500, 600, "ignored"],
+    },
+  });
+  const pack = validatePackage(fixture.data, fixture.decode),
+    resources = new ClipResources(pack);
+  assert.deepEqual(
+    pack.clips.greeting.frames.map((f) => f.durationMs),
+    [100, 200, 155, 155, 155],
+  );
+  assert.deepEqual(
+    pack.clips.clicked.frames.map((f) => f.durationMs),
+    [155, 155, 155, 155, 155],
+  );
+  assert.equal(resources.findExit("random1").durationMs, 1200);
+  assert.equal(resources.findExit("random1").frames.length, 3);
+  assert.equal(resources.findExit("random1").frames[0].y, 624);
+  assert.equal(resources.findExit("random2").resolved, "jumping");
+  assert.equal(resources.findExit("random2").durationMs, 840);
+  manifest(fixture.data, {
+    clicked: { atlas: 0, row: 0, frameDurationsMs: [100] },
+  });
+  const fallback = new ClipResources(
+    validatePackage(fixture.data, fixture.decode),
+  );
+  assert.deepEqual(fallback.findExit("random1").path, ["random1", "clicked"]);
+  assert.equal(fallback.findExit("random1").durationMs, 720);
+  assert.equal(fallback.findExit("random1").frames.length, 5);
+  pack.clips.greeting.frames[0].durationMs = 999;
+  assert.equal(resources.findExit("greeting").frames[0].durationMs, 100);
+  assert.equal(resources.findExit("clicked").frames[0].durationMs, 155);
+});
+
+test("v3 default, empty, short and long timing arrays normalize only the actual frame count", () => {
+  const fixture = v3Fixture();
+  for (const [overrides, expected] of [
+    [undefined, [155, 155, 155]],
+    [[], [155, 155, 155]],
+    [[120], [120, 155, 155]],
+    [
+      [100, 200, 300, 0, null],
+      [100, 200, 300],
+    ],
+  ]) {
+    manifest(fixture.data, {
+      greeting: {
+        atlas: 1,
+        row: 3,
+        ...(overrides === undefined ? {} : { frameDurationsMs: overrides }),
+      },
+    });
+    const pack = validatePackage(fixture.data, fixture.decode);
+    assert.deepEqual(
+      pack.clips.greeting.frames.map((f) => f.durationMs),
+      expected,
+    );
+    assert.deepEqual(pack.extension.clips.greeting.frameDurationsMs, expected);
+  }
+  for (const overrides of [
+    null,
+    155,
+    {},
+    [null],
+    [0],
+    [15],
+    [5001],
+    [1.5],
+    ["155"],
+  ]) {
+    manifest(fixture.data, {
+      greeting: { atlas: 1, row: 3, frameDurationsMs: overrides },
+    });
+    assert.throws(
+      () => validatePackage(fixture.data, fixture.decode),
+      /badPackage/,
+    );
+  }
+});
+
+test("v3 validates zero-based references, filled referenced rows, fixed grids and contiguous frames", () => {
+  const fixture = v3Fixture();
+  for (const clip of [
+    { atlas: -1, row: 0 },
+    { atlas: 2, row: 0 },
+    { atlas: 0.5, row: 0 },
+    { atlas: "0", row: 0 },
+    { atlas: 0, row: -1 },
+    { atlas: 0, row: 9 },
+    { atlas: 0, row: 0.5 },
+    { atlas: 0, row: 1 },
+    { atlas: 0, row: 0, frames: [] },
+    { atlas: 0, row: 0, frameDurationMs: 100 },
+  ]) {
+    manifest(fixture.data, { greeting: clip });
+    assert.throws(
+      () => validatePackage(fixture.data, fixture.decode),
+      /badPackage/,
+    );
+  }
+  for (const atlases of [undefined, {}, ["missing.png"], ["../outside.png"]]) {
+    fixture.data.set(
+      "viewquota.json",
+      Buffer.from(
+        JSON.stringify({
+          format: "viewquotawithpet",
+          version: 3,
+          atlases,
+          clips: {},
+        }),
+      ),
+    );
+    assert.throws(
+      () => validatePackage(fixture.data, fixture.decode),
+      /badPackage/,
+    );
+  }
+  manifest(fixture.data, { greeting: { atlas: 0, row: 8 } });
+  assert.equal(
+    validatePackage(fixture.data, fixture.decode).clips.greeting.frames.length,
+    2,
+  );
+  fixture.first[(10 * 1536 + 10) * 4 + 3] = 0;
+  assert.throws(
+    () => validatePackage(fixture.data, fixture.decode),
+    /badPackage/,
+  );
+  const wrongSize = Buffer.from(png);
+  wrongSize.writeUInt32BE(768, 16);
+  fixture.data.set("extras_0.png", wrongSize);
+  let calls = 0;
+  assert.throws(
+    () =>
+      validatePackage(fixture.data, (bytes) => {
+        calls++;
+        return fixture.decode(bytes);
+      }),
+    /badPackage/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("v3 permits declared empty atlases but applies the aggregate pixel budget", () => {
+  const fixture = v3Fixture();
+  const empty = bitmap(Array(9).fill(0));
+  manifest(fixture.data, {}, ["extras_0.png"]);
+  const pack = validatePackage(fixture.data, (bytes) => ({
+    width: 1536,
+    height: 1872,
+    bitmap: bytes.length === 24 ? pixels : empty,
+  }));
+  assert.deepEqual(pack.extension.clips, {});
+  const atlases = Array.from({ length: 5 }, (_, i) => `extra${i}.png`);
+  for (const name of atlases)
+    fixture.data.set(name, Buffer.concat([png, Buffer.from([1])]));
+  manifest(fixture.data, {}, atlases);
+  assert.throws(
+    () => validatePackage(fixture.data, fixture.decode),
+    /badPackage/,
+  );
 });
 test("image dimensions and references reject invalid or oversized input before decoding", () => {
   for (const name of [
@@ -173,11 +374,11 @@ test("image dimensions and references reject invalid or oversized input before d
     /badPackage/,
   );
 });
-test("v2 custom clip names are registered kebab-case extensions; roots and v1 descriptions are rejected", () => {
+test("v3 names are registered extensions; roots, legacy versions and old frame descriptors are rejected", () => {
   const data = files(),
     clip = {
-      sheet: "sprite.png",
-      frames: [{ x: 0, y: 0, width: 192, height: 208, durationMs: 150 }],
+      atlas: 0,
+      row: 0,
     };
   for (const name of ["UseUp", "not-registered", "idle"]) {
     data.set(
@@ -185,7 +386,8 @@ test("v2 custom clip names are registered kebab-case extensions; roots and v1 de
       Buffer.from(
         JSON.stringify({
           format: "viewquotawithpet",
-          version: 2,
+          version: 3,
+          atlases: ["sprite.png"],
           clips: { [name]: clip },
         }),
       ),
@@ -209,6 +411,18 @@ test("v2 custom clip names are registered kebab-case extensions; roots and v1 de
       JSON.stringify({
         format: "viewquotawithpet",
         version: 2,
+        clips: { "use-up": { sheet: "sprite.png", frames: [] } },
+      }),
+    ),
+  );
+  assert.throws(() => validatePackage(data, decode), /unsupportedFormat/);
+  data.set(
+    "viewquota.json",
+    Buffer.from(
+      JSON.stringify({
+        format: "viewquotawithpet",
+        version: 3,
+        atlases: ["sprite.png"],
         clips: {},
         animations: { UseUp: clip },
       }),
@@ -216,46 +430,52 @@ test("v2 custom clip names are registered kebab-case extensions; roots and v1 de
   );
   assert.throws(() => validatePackage(data, decode), /badPackage/);
 });
-test("v2 ZIP preserves custom clips and fallback after managed-copy reload without rewriting its source", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-v2-"));
+test("v3 multi-atlas ZIP preserves mapping and resolved timings after managed-copy reload without rewriting source", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewquota-v3-"));
   try {
-    const data = files("v2-fixture"),
-      description = {
-        format: "viewquotawithpet",
-        version: 2,
-        clips: {
-          "use-up": {
-            sheet: "sprite.png",
-            frames: [
-              { x: 0, y: 624, width: 192, height: 208, durationMs: 150 },
-            ],
-          },
-        },
-      };
+    const { data, decode: decodeV3 } = v3Fixture("v3-fixture");
+    const description = {
+      format: "viewquotawithpet",
+      version: 3,
+      atlases: ["extras_0.png", "extras_1.png"],
+      clips: {
+        "use-up": { atlas: 1, row: 3, frameDurationsMs: [100] },
+        clicked: { atlas: 0, row: 0, frameDurationsMs: [200, 250] },
+      },
+    };
     data.set("viewquota.json", Buffer.from(JSON.stringify(description)));
     const bytes = zip([...data]),
-      source = path.join(dir, "v2.zip");
+      source = path.join(dir, "v3.zip");
     fs.writeFileSync(source, bytes);
-    const manager = new PetPackages(path.join(dir, "managed"), "", decode);
+    const manager = new PetPackages(path.join(dir, "managed"), "", decodeV3);
     await manager.import(source);
     const saved = JSON.parse(
       fs.readFileSync(
-        path.join(manager.directory, "v2-fixture", "viewquota.json"),
+        path.join(manager.directory, "v3-fixture", "viewquota.json"),
         "utf8",
       ),
     );
-    assert.equal(saved.version, 2);
+    assert.equal(saved.version, 3);
     assert.equal(Object.hasOwn(saved, "animations"), false);
-    assert.equal(saved.clips["use-up"].sheet, "sheet-0.png");
-    const restored = new PetPackages(manager.directory, "", decode).load(
-        "v2-fixture",
+    assert.deepEqual(saved.atlases, ["sheet-1.png", "sheet-2.png"]);
+    assert.deepEqual(saved.clips["use-up"], {
+      atlas: 1,
+      row: 3,
+      frameDurationsMs: [100, 155, 155],
+    });
+    const restored = new PetPackages(manager.directory, "", decodeV3).load(
+        "v3-fixture",
       ),
       resources = new ClipResources(restored);
     assert.equal(resolveAnimation(resources, "UseUp").resolved, "use-up");
     assert.equal(resolveAnimation(resources, "UseUp").frames[0].y, 624);
+    assert.equal(resolveAnimation(resources, "UseUp").durationMs, 410);
+    assert.equal(resolveAnimation(resources, "Random1").resolved, "clicked");
+    assert.equal(resolveAnimation(resources, "Random1").durationMs, 915);
+    assert.equal(restored.clips.idle.frames[0].durationMs, 280);
     assert.equal(resolveAnimation(resources, "LongBreak").resolved, "waiting");
     assert.deepEqual(fs.readFileSync(source), bytes);
-    manager.remove("v2-fixture");
+    manager.remove("v3-fixture");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -337,6 +557,8 @@ test("WebP conversion happens before validation and managed output uses PNG name
     );
     data.delete("sprite.png");
     data.set("sprite.webp", webp);
+    data.set("extras.webp", webp);
+    manifest(data, { greeting: { atlas: 0, row: 3 } }, ["extras.webp"]);
     const source = path.join(dir, "webp.zip");
     fs.writeFileSync(source, zip([...data]));
     let calls = 0;
@@ -351,8 +573,16 @@ test("WebP conversion happens before validation and managed output uses PNG name
       },
     );
     await manager.import(source);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
     assert.equal(manager.load("fixture").spritesheetPath, "sheet-0.png");
+    assert.deepEqual(manager.load("fixture").extension.atlases, [
+      "sheet-1.png",
+    ]);
+    assert.equal(manager.load("fixture").clips.greeting.frames.length, 4);
+    assert.equal(
+      manager.load("fixture").clips.greeting.frames[0].durationMs,
+      155,
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

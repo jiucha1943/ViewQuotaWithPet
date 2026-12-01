@@ -3,7 +3,7 @@ const fs = require("node:fs"),
   crypto = require("node:crypto"),
   yauzl = require("yauzl");
 const crc32 = require("yauzl/crc32");
-const { baseClips, slots } = require("./contract");
+const { baseClips, slots, extensionFrameDurationMs } = require("./contract");
 const { clipRegistry } = require("./clip-resources");
 const LIMIT = 32 * 1024 * 1024;
 const safePath = (name) =>
@@ -131,6 +131,24 @@ function imageDimensions(buffer) {
     };
   throw invalid();
 }
+function gridFrameCounts(image) {
+  const counts = Array(9).fill(0);
+  for (let row = 0; row < 9; row++)
+    for (let col = 0; col < 8; col++) {
+      let opaque = false;
+      for (let y = row * 208; !opaque && y < (row + 1) * 208; y++)
+        for (let x = col * 192; x < (col + 1) * 192; x++)
+          if (image.bitmap[(y * 1536 + x) * 4 + 3]) {
+            opaque = true;
+            break;
+          }
+      if (opaque) {
+        if (col !== counts[row]) throw invalid();
+        counts[row]++;
+      }
+    }
+  return counts;
+}
 function validatePackage(files, decodeImage) {
   const manifests = [...files.keys()].filter((n) => /(^|\/)pet\.json$/.test(n));
   if (manifests.length !== 1) throw invalid();
@@ -146,7 +164,8 @@ function validatePackage(files, decodeImage) {
   )
     throw invalid();
   const images = {},
-    decoded = new Map();
+    decoded = new Map(),
+    grids = new Map();
   let pixels = 0;
   function load(name) {
     if (decoded.has(name)) return decoded.get(name);
@@ -155,13 +174,7 @@ function validatePackage(files, decodeImage) {
     if (!bytes) throw invalid();
     const size = imageDimensions(bytes);
     pixels += size.width * size.height;
-    if (
-      size.width < 1 ||
-      size.height < 1 ||
-      size.width > 8192 ||
-      size.height > 8192 ||
-      pixels > 16000000
-    )
+    if (size.width !== 1536 || size.height !== 1872 || pixels > 16000000)
       throw invalid();
     const image = decodeImage(bytes);
     if (
@@ -175,67 +188,80 @@ function validatePackage(files, decodeImage) {
     decoded.set(name, image);
     return image;
   }
-  const image = load(meta.spritesheetPath);
-  if (image.width !== 1536 || image.height !== 1872) throw invalid();
-  const frameCounts = Array(9).fill(0);
-  for (let row = 0; row < 9; row++)
-    for (let col = 0; col < 8; col++) {
-      let opaque = false;
-      for (let y = row * 208; y < (row + 1) * 208; y++)
-        for (let x = col * 192; x < (col + 1) * 192; x++)
-          if (image.bitmap[(y * 1536 + x) * 4 + 3]) opaque = true;
-      if (opaque) {
-        if (col !== frameCounts[row]) throw invalid();
-        frameCounts[row]++;
-      }
-    }
+  function grid(name) {
+    if (!grids.has(name)) grids.set(name, gridFrameCounts(load(name)));
+    return grids.get(name);
+  }
+  const frameCounts = grid(meta.spritesheetPath);
   if (frameCounts.some((count) => count === 0)) throw invalid();
   const customClips = {};
+  let extension = null;
   if (files.has(prefix + "viewquota.json")) {
     const extra = json(files.get(prefix + "viewquota.json"));
     if (extra.format !== "viewquotawithpet") throw invalid();
-    if (extra.version !== 2) throw Error("pet.unsupportedFormat");
+    if (extra.version !== 3) throw Error("pet.unsupportedFormat");
     if (
+      !Array.isArray(extra.atlases) ||
+      extra.atlases.length > 128 ||
       !extra.clips ||
       typeof extra.clips !== "object" ||
       Array.isArray(extra.clips) ||
       Object.hasOwn(extra, "animations")
     )
       throw invalid();
+    // Validate declared grids, including unused/empty rows, exactly once per file.
+    const atlasCounts = extra.atlases.map((name) => grid(name));
+    extension = {
+      format: "viewquotawithpet",
+      version: 3,
+      atlases: [...extra.atlases],
+      clips: {},
+    };
     for (const [name, clip] of Object.entries(extra.clips)) {
       if (
         !clipRegistry.has(name) ||
         slots.includes(name) ||
         !clip ||
-        !Array.isArray(clip.frames) ||
-        clip.frames.length < 1 ||
-        clip.frames.length > 120
+        typeof clip !== "object" ||
+        Array.isArray(clip) ||
+        Object.keys(clip).some(
+          (key) => !["atlas", "row", "frameDurationsMs"].includes(key),
+        ) ||
+        !Number.isSafeInteger(clip.atlas) ||
+        clip.atlas < 0 ||
+        clip.atlas >= extra.atlases.length ||
+        !Number.isSafeInteger(clip.row) ||
+        clip.row < 0 ||
+        clip.row >= 9
       )
         throw invalid();
-      const atlas = load(clip.sheet);
-      let duration = 0;
-      for (const f of clip.frames) {
-        if (
-          !f ||
-          !["x", "y", "width", "height", "durationMs"].every((k) =>
-            Number.isSafeInteger(f[k]),
-          ) ||
-          f.x < 0 ||
-          f.y < 0 ||
-          f.width !== 192 ||
-          f.height !== 208 ||
-          f.x + 192 > atlas.width ||
-          f.y + 208 > atlas.height ||
-          f.durationMs < 16 ||
-          f.durationMs > 5000
-        )
+      const count = atlasCounts[clip.atlas][clip.row];
+      if (!count) throw invalid();
+      const overrides = Object.hasOwn(clip, "frameDurationsMs")
+        ? clip.frameDurationsMs
+        : [];
+      if (!Array.isArray(overrides)) throw invalid();
+      const durations = Array.from({ length: count }, (_, col) => {
+        const value =
+          col < overrides.length ? overrides[col] : extensionFrameDurationMs;
+        if (!Number.isSafeInteger(value) || value < 16 || value > 5000)
           throw invalid();
-        duration += f.durationMs;
-      }
-      if (duration > 60000) throw invalid();
+        return value;
+      });
+      extension.clips[name] = {
+        atlas: clip.atlas,
+        row: clip.row,
+        frameDurationsMs: durations,
+      };
       customClips[name] = {
-        sheet: clip.sheet,
-        frames: clip.frames.map((f) => ({ ...f })),
+        sheet: extra.atlases[clip.atlas],
+        frames: durations.map((durationMs, col) => ({
+          x: col * 192,
+          y: clip.row * 208,
+          width: 192,
+          height: 208,
+          durationMs,
+        })),
       };
     }
   }
@@ -246,6 +272,7 @@ function validatePackage(files, decodeImage) {
     spritesheetPath: meta.spritesheetPath,
     clips: { ...baseClips(meta.spritesheetPath, frameCounts), ...customClips },
     customClips,
+    extension,
     images,
   };
 }
@@ -374,19 +401,15 @@ class PetPackages {
           2,
         ),
       );
-      if (Object.keys(pack.customClips).length)
+      if (pack.extension)
         fs.writeFileSync(
           path.join(stage, "viewquota.json"),
           JSON.stringify(
             {
               format: "viewquotawithpet",
-              version: 2,
-              clips: Object.fromEntries(
-                Object.entries(pack.customClips).map(([name, clip]) => [
-                  name,
-                  { ...clip, sheet: names[clip.sheet] },
-                ]),
-              ),
+              version: 3,
+              atlases: pack.extension.atlases.map((name) => names[name]),
+              clips: pack.extension.clips,
             },
             null,
             2,
