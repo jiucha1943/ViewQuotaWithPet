@@ -42,7 +42,9 @@ public sealed class QuotaTaskbar : Form {
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BlendFunction { public byte Operation, Flags, Alpha, Format; }
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
   public class Row { public string label; public string providerId; public string period; public string windowLabel; public string iconKind; public string iconText; public string iconColor; public string darkIcon; public string lightIcon; public double? remainingPercent; public double? timePercent; public string countdown; public bool stale; public bool parseError; public bool loading; }
-  public class Labels { public string hint = "ViewQuotaWithPet limits"; public string remaining = "{0}% remaining"; public string unavailable = "Unavailable"; public string stale = " (previous reading)"; public string loading = "Querying…"; }
+  // Semantic text is supplied by the app's localization resources. Before the
+  // first update, only language-independent placeholders are available.
+  public class Labels { public string appName = ""; public string title = ""; public string hint = ""; public string remaining = "{0}%"; public string unavailable = "—"; public string loading = ""; }
   public class Placement { public int x; public int y; }
   public class State { public bool visible = true; public int offset; public string mode = "auto"; public Placement floatingPosition; public string icon; public Row[] rows = new Row[0]; public Labels strings = new Labels(); }
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
@@ -76,7 +78,7 @@ public sealed class QuotaTaskbar : Form {
     IsFloating = floating; CurrentLayout = "full";
     try { observedDpi = GetDpiForWindow(floating ? IntPtr.Zero : parent); RenderScale = observedDpi / 96f; } catch { RenderScale = 1f; }
     if (RenderScale <= 0) RenderScale = 1f;
-    Text = "ViewQuotaWithPet taskbar usage";
+    Text = state.strings.title;
     AccessibleName = state.strings.hint;
     FormBorderStyle = FormBorderStyle.None;
     TopLevel = floating;
@@ -127,6 +129,7 @@ public sealed class QuotaTaskbar : Form {
   public void UpdateState(State next) {
     if (IsFloating && !SamePlacement(state.floatingPosition,next.floatingPosition)) floatingLocation=next.floatingPosition==null ? (Point?)null : new Point(next.floatingPosition.x,next.floatingPosition.y);
     state = next;
+    Text = state.strings.title;
     HashSet<string> needed = new HashSet<string>();
     foreach (Row row in next.rows) foreach (string data in new string[] {row.darkIcon,row.lightIcon}) if (!String.IsNullOrEmpty(data)) needed.Add(data);
     foreach (string data in new List<string>(icons.Keys)) if (!needed.Contains(data)) { icons[data].Dispose(); icons.Remove(data); }
@@ -370,7 +373,7 @@ public sealed class QuotaTaskbar : Form {
     using (StringFormat left = new StringFormat { Alignment=StringAlignment.Near,LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap }) {
       if (state.rows.Length==0) {
         if (picture!=null) graphics.DrawImage(picture,6*s,(height-24*s)/2,24*s,24*s);
-        using (Brush b=new SolidBrush(muted)) graphics.DrawString("ViewQuotaWithPet",valueFont,b,new RectangleF(36*s,0,surfaceWidth-36*s,height),left);
+        using (Brush b=new SolidBrush(muted)) graphics.DrawString(state.strings.appName,valueFont,b,new RectangleF(36*s,0,surfaceWidth-36*s,height),left);
         return;
       }
       float baseX=FloatingLeadingInset(s)*s;
@@ -474,10 +477,11 @@ public sealed class QuotaTaskbar : Form {
             if (row.countdown != null && !System.Text.RegularExpressions.Regex.IsMatch(row.countdown, @"^(<1m|\d+d \d+h|\d+h \d+m|\d+m)$")) throw new ArgumentException();
           }
           Labels defaults = new Labels();
+          next.strings.appName = next.strings.appName ?? defaults.appName;
+          next.strings.title = next.strings.title ?? defaults.title;
           next.strings.hint = next.strings.hint ?? defaults.hint;
           next.strings.remaining = next.strings.remaining ?? defaults.remaining;
           next.strings.unavailable = next.strings.unavailable ?? defaults.unavailable;
-          next.strings.stale = next.strings.stale ?? defaults.stale;
           next.strings.loading = next.strings.loading ?? defaults.loading;
           // Validate the only format string before it reaches the UI thread.
           String.Format(next.strings.remaining, 0);

@@ -406,6 +406,30 @@ async function run({
       ),
     );
     checks.push("general settings and localization render");
+    assert.ok(
+      await win.webContents.executeJavaScript(
+        `document.title===t('app.name') && document.querySelector('aside strong').textContent===t('app.name')`,
+      ),
+    );
+    assert.equal(
+      await pets.window.webContents.executeJavaScript("document.title"),
+      snapshot().i18n.resources["app.name"],
+    );
+    const imageFailure = await win.webContents.executeJavaScript(`(async()=>{
+      const OriginalImage=window.Image;
+      try {
+        window.Image=class {set src(value){queueMicrotask(()=>this.onerror());}};
+        await run(()=>new PetCanvas(document.createElement('canvas')).load({images:{broken:'data:image/png;base64,invalid'}}));
+        return document.querySelector('#message').textContent;
+      } finally {window.Image=OriginalImage;document.querySelector('#message').textContent='';}
+    })()`);
+    assert.equal(
+      imageFailure,
+      snapshot().i18n.resources["pet.imageDecodeFailed"],
+    );
+    checks.push(
+      "window titles and sidebar use localized app name; failed image decoding displays the localized error through the real UI handler",
+    );
     await until(() =>
       win.webContents.executeJavaScript(
         "document.querySelector('#quota-display-mode')?.options.length===4",

@@ -72,6 +72,8 @@ function createTaskbar({
     offset: 0,
     rows: [],
     strings: {
+      appName: t("app.name"),
+      title: t("taskbar.title"),
       hint: t("taskbar.hint"),
       remaining: t("taskbar.remaining"),
       unavailable: t("taskbar.unavailable"),

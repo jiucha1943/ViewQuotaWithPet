@@ -23,6 +23,8 @@
   "pet.save": "保存动画设置",
   "pet.invalid": "动画设置无效：大小须为 50～200%，时间须为正整数，最长等待不能小于最短等待。",
   "pet.badPackage": "资源包无法读取或不符合动画规格，请检查 ZIP、pet.json、图集尺寸和动作。",
+  "pet.imageDecodeFailed": "角色图片加载失败，请检查资源包中的图集文件。",
+  "pet.zipFilter": "ZIP 角色资源包",
   "pet.duplicate": "该角色 ID 已存在。请先删除旧的导入副本，或修改资源包 ID 后再导入。",
   "pet.notFound": "未找到角色，请重新选择或导入。",
   "pet.builtinProtected": "内置角色不能删除。",

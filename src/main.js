@@ -96,7 +96,7 @@ function publish() {
 function makeWindow(options, mode) {
   const win = new BrowserWindow({
     ...options,
-    title: "ViewQuotaWithPet",
+    title: t("app.name"),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -385,7 +385,7 @@ async function start() {
       : await dialog.showOpenDialog(settingsWindow, {
           title: t("pet.import"),
           properties: ["openFile"],
-          filters: [{ name: "ZIP", extensions: ["zip"] }],
+          filters: [{ name: t("pet.zipFilter"), extensions: ["zip"] }],
         });
     if (result.canceled || !result.filePaths?.length) return null;
     return pets.import(result.filePaths[0]);

@@ -14,7 +14,7 @@ window.PetCanvas = class {
           new Promise((resolve, reject) => {
             const img = new Image();
             img.onload = () => resolve([key, img]);
-            img.onerror = () => reject(Error("Image decode failed"));
+            img.onerror = () => reject(Error("pet.imageDecodeFailed"));
             img.src = url;
           }),
       ),

@@ -6,6 +6,7 @@ let selected,
   latest,
   loading;
 async function update(value) {
+  if (value.appName) document.title = value.appName;
   latest = value.scene;
   // The artwork size comes from the setting, not rounded native window bounds.
   if (value.size) {

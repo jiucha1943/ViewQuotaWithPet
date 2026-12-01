@@ -50,7 +50,7 @@ icon 支持 letter、star、image；缺失时使用通用 Q。image 的 dark/lig
 
 ## 本地化维护
 
-集中资源位于 src/i18n/locales。zh-CN.json 为额度模块文案，ui.zh-CN.json 为应用界面文案，由同一个 i18n/index.js 合并。首版只提供简体中文，system 和其他系统语言均回退简体中文。
+集中资源位于 src/i18n/locales。zh-CN.json 为额度模块文案，ui.zh-CN.json 为应用界面文案，pets.zh-CN.json 为角色与动画文案，由同一个 i18n/index.js 合并。每个键只能归属一个文件，不依赖加载顺序覆盖。当前只提供简体中文，system 和其他系统语言均回退简体中文。具体维护方式与检查范围见[本地化资源维护](LOCALIZATION.md)。
 
 新增文案使用稳定语义键和占位符，不拼接可翻译句子。主进程使用 t，页面使用启动快照中的资源；C# 接收已经翻译的文本。新增语言需要补齐所有键、保留占位符并扩展语言注册逻辑及设置选项。日期格式依当前界面语言。
 

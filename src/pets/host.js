@@ -115,6 +115,7 @@ class PetHost {
         screen.getAllDisplays().map((d) => d.workArea),
       );
     this.window = new BrowserWindow({
+      title: t("app.name"),
       ...size,
       ...position,
       show: false,
@@ -255,7 +256,12 @@ class PetHost {
     return {
       scene: this.player.snapshot(),
       size: this.size(this.config.read().pet),
-      ...(assets ? { pack: this.packages.view(this.player.resources.id) } : {}),
+      ...(assets
+        ? {
+            appName: t("app.name"),
+            pack: this.packages.view(this.player.resources.id),
+          }
+        : {}),
     };
   }
   send(assets = false) {

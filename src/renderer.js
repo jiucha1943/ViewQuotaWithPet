@@ -31,7 +31,7 @@ async function run(action) {
   try {
     await action();
   } catch (e) {
-    message(e.message || t("settings.saveFailed"));
+    message(t(e.message || "settings.saveFailed"));
   }
 }
 async function save(patch) {
@@ -412,6 +412,8 @@ function renderSchedule() {
 function update(value) {
   state = value;
   localeData = value.i18n;
+  document.title = t("app.name");
+  document.documentElement.lang = localeData.locale;
   $("#version").textContent = t("app.version", [value.version]);
   const quotaMode = $("#quota-display-mode");
   if (quotaMode) quotaMode.value = value.settings.quotaDisplay.mode;
@@ -434,7 +436,7 @@ api
     });
     showView();
   })
-  .catch((e) => message(e.message));
+  .catch((e) => message(t(e.message || "settings.saveFailed")));
 setInterval(() => {
   if (!document.hidden) {
     renderCards();

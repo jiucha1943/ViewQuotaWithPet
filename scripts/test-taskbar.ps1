@@ -34,12 +34,23 @@ try {
     }
   }
   $quotaTestState = New-Object QuotaTaskbar+State
+  $quotaTestStrings = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/i18n/locales/ui.zh-CN.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  $quotaTestState.strings.appName = $quotaTestStrings.'app.name'
+  $quotaTestState.strings.title = $quotaTestStrings.'taskbar.title'
+  $quotaTestState.strings.hint = $quotaTestStrings.'taskbar.hint'
+  $quotaTestState.strings.remaining = $quotaTestStrings.'taskbar.remaining'
+  $quotaTestState.strings.unavailable = $quotaTestStrings.'taskbar.unavailable'
+  $quotaTestState.strings.loading = $quotaTestStrings.'taskbar.loading'
   $quotaTestState.rows = $quotaTestRows.ToArray()
   $quotaRenderCount = 0
   foreach ($quotaMode in @('full','compact','floating')) {
     $quotaTestState.mode = $quotaMode
     $quotaSurface = if ($quotaMode -eq 'floating') { $quotaFloatWidget } else { $quotaTestWidget }
     $quotaSurface.UpdateState($quotaTestState)
+    if ($quotaSurface.Text -ne $quotaTestStrings.'taskbar.title') { throw 'Native window did not use the localized title' }
+    if (-not $quotaSurface.AccessibleName.Contains($quotaTestStrings.'taskbar.hint')) { throw 'Native accessibility hint did not use localization resources' }
+    if (-not $quotaSurface.AccessibleName.Contains($quotaTestStrings.'taskbar.loading')) { throw 'Native loading hint did not use localization resources' }
+    if (-not $quotaSurface.AccessibleName.Contains($quotaTestStrings.'taskbar.unavailable')) { throw 'Native unavailable hint did not use localization resources' }
     if ($quotaMode -eq 'compact' -and $quotaSurface.CurrentLayout -ne 'compact') { throw 'Compact surface did not select compact layout' }
     if ($quotaMode -eq 'full' -and $quotaSurface.CurrentLayout -ne 'full') { throw 'Full surface did not select full layout' }
   foreach ($quotaTestScale in @(1,1.25,1.5,1.75,2)) {
