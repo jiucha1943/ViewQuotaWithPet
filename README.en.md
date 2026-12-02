@@ -4,7 +4,7 @@
 
 Track remaining AI service quotas through a taskbar widget and a desktop pet, with animations that respond to quota changes.
 
-**First public release: v0.6.0 · Windows x64 · Simplified Chinese / English / 한국어**
+**Latest release: v0.7.0 · Windows x64 · Simplified Chinese / English / 한국어**
 
 ## Features
 
@@ -12,11 +12,11 @@ Track remaining AI service quotas through a taskbar widget and a desktop pet, wi
 - Choose automatic, full, or compact taskbar layouts, or manually switch to a draggable, always-on-top floating widget.
 - View remaining percentages, local countdowns, reset times, the latest successful query, and the next automatic query.
 - Configure sources, startup queries, automatic intervals, and random offsets, with shared cooldowns, rate-limit backoff, and suspension after authentication failures.
-- Query logs (0.7.0 development): keep actual query events and diagnostic summaries locally, with daily rotation, automatic cleanup, and controls in General settings. Not included in published 0.6.0.
+- Query logs: keep actual query events and diagnostic summaries locally, with daily rotation, automatic cleanup, and controls in General settings. Available from 0.7.0.
 - Use the built-in Moonstar pet, mouse interactions, quota-event animations, and imports of generic nine-row ZIPs or custom v3 animation packages.
 - Use Simplified Chinese, English, Korean, or the system language. Language changes take effect after fully exiting and restarting the app.
 
-In the 0.7.0 development version, manage logs in **Settings → General → Query logs**. In **Settings → Usage**, **Apply query settings** sits to the right of the random-offset input and saves both the automatic interval and random offset. See the [usage guide](docs/en/USAGE.md) for the full rules.
+Manage logs in **Settings → General → Query logs**. In **Settings → Usage**, **Apply query settings** sits to the right of the random-offset input and saves both the automatic interval and random offset. See the [usage guide](docs/en/USAGE.md) for the full rules.
 
 Full taskbar layout:
 
@@ -34,7 +34,7 @@ Previews use simulated quotas and test identities, not real accounts or live quo
 
 ## Download and run
 
-Download `ViewQuotaWithPet-0.6.0.exe` from this repository's [Releases](https://github.com/jiucha1943/ViewQuotaWithPet/releases) and double-click it. Node.js is not required. The app stays in the system tray; closing Settings does not exit it. Use **Quit** in the tray menu to stop the app.
+Download `ViewQuotaWithPet-0.7.0.exe` from this repository's [Releases](https://github.com/jiucha1943/ViewQuotaWithPet/releases) and double-click it. Node.js is not required. The app stays in the system tray; closing Settings does not exit it. Use **Quit** in the tray menu to stop the app.
 
 Taskbar or floating widget: **left-click to query; right-click for details**. Only Codex is enabled by default. Enable AGY or Gemini Web in **Settings → Usage**. The automatic interval defaults to 0, disabling scheduled queries; the startup-query switch is independent. Opening details and updating local countdowns do not send additional quota requests.
 
@@ -46,7 +46,7 @@ Taskbar or floating widget: **left-click to query; right-click for details**. On
 
 The app connects to existing sign-ins. It provides no login, logout, account rotation, or proxy chat. Quotas are for reference; the service's actual state takes precedence. The 30-second minimum cooldown is an app policy, not a provider guarantee about permitted query frequency.
 
-Open the Gemini extension directory from Connections, or download `ViewQuotaWithPet-Gemini-Bridge-0.1.3.zip` from the release. Extract it to a stable directory and install it using **Load unpacked**. See the [usage guide](docs/en/USAGE.md) for pairing, configuration paths, and troubleshooting. The browser independently selects the extension's language.
+Open the Gemini extension directory from Connections, or download `ViewQuotaWithPet-Gemini-Bridge-0.1.5.zip` from the release. Extract it to a stable directory and install it using **Load unpacked**. See the [usage guide](docs/en/USAGE.md) for pairing, configuration paths, and troubleshooting. The browser independently selects the extension's language.
 
 The portable executable is unsigned, so Windows may show an unknown-publisher prompt. It uses the current Windows user's configuration directory rather than storing all data beside the EXE; see the usage guide for paths.
 

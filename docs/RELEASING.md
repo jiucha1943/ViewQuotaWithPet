@@ -2,13 +2,15 @@
 
 **简体中文** | [English](en/RELEASING.md)
 
-首个公开版本沿用 v0.6.0；应用功能版本与浏览器扩展版本（0.1.3）分别维护。资源包生成 skill 暂不纳入首发。
+当前应用版本为 0.7.0，浏览器扩展为 0.1.5，分别维护版本号；首个公开版本为 v0.6.0。资源包生成 skill 暂不随发行版分发。
 
 ## 当前发布状态
 
+最新版本为 [v0.7.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.7.0)，发布日期为 2026-12-02。发布包含最新设置布局的便携 EXE、独立扩展 0.1.5 ZIP 和 SHA256SUMS.txt。功能代码基线 `05a94d21ea2e09edd797840b50eb7cf357aa3ab7` 已通过 [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46877725330)；后续发布整理只更新文档，安装包与发布源码中的应用文件、扩展文件逐字节核对。
+
 首个公开版本 [v0.6.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.6.0) 已于 2026-12-02 发布到 jiucha1943/ViewQuotaWithPet。下方“收尾记录”“续接复核”和“首次运行修正”按发生顺序保留历史状态，其中“尚未推送”“尚待提供仓库”等描述只适用于相应记录时点，不表示当前仍未发布。
 
-公开标签指向提交 `44f86c71790405dac0b2f9551b528f5320189502`，对应的 [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46824129377) 已完成并通过。本段状态于 2026-12-02 只读复核，文档后续校准不表示重新构建或重新发布该版本。
+首发 v0.6.0 标签指向提交 `44f86c71790405dac0b2f9551b528f5320189502`，对应的 [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46824129377) 已完成并通过。后续发布不修改该版本标签或附件。
 
 以下流程用于后续版本发布；版本号、目标提交与附件应按该次发布调整，不重复创建或移动已公开的 v0.6.0 标签。
 
@@ -23,20 +25,20 @@
 
 GitHub Actions 的 Windows checks 执行无真实账号的测试；工作流只有仓库读取权限，不自动推送标签或发布。GitHub 托管运行器上的首次执行结果应单独观察，本地通过不替代远程结果。
 
-包含 0.7.0 日志功能的后续发布，应核对中英文说明均指向“设置 → 常规 → 查询日志”，并确认“用量”页的应用查询设置按钮位于随机偏移输入框右侧。沿用隔离界面流程检查开关、清理确认与间隔／偏移共同保存；不要将已公开 0.6.0 的历史说明改写成包含日志功能。
+发布包含查询日志的版本时，应核对中英文说明均指向“设置 → 常规 → 查询日志”，并确认“用量”页的应用查询设置按钮位于随机偏移输入框右侧。沿用隔离界面流程检查开关、清理确认与间隔／偏移共同保存；不要将已公开 0.6.0 的历史说明改写成包含日志功能。
 
 ## Release 附件
 
-- `ViewQuotaWithPet-0.6.0.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。electron-builder 默认生成的含空格文件名在上传前统一改为此名称，避免 GitHub 自动替换空格后与校验清单不一致。
-- `ViewQuotaWithPet-Gemini-Bridge-0.1.3.zip`：独立扩展 ZIP，根目录含 manifest.json、许可证和第三方声明；用户应解压到固定目录加载。
+- `ViewQuotaWithPet-0.7.0.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。electron-builder 默认生成的含空格文件名在上传前统一改为此名称，避免 GitHub 自动替换空格后与校验清单不一致。
+- `ViewQuotaWithPet-Gemini-Bridge-0.1.5.zip`：独立扩展 ZIP，根目录含 manifest.json、许可证和第三方声明；用户应解压到固定目录加载。
 - `SHA256SUMS.txt`：上述附件的 SHA-256 校验值，在最终打包后生成。
 
-EXE 和 ZIP 放在 GitHub Releases，不加入源码提交；GitHub 会为标签生成源码下载包。实际发布说明草稿见 [v0.6.0](releases/v0.6.0.md)。草稿中的验证数量以最终报告为准。
+EXE 和 ZIP 放在 GitHub Releases，不加入源码提交；GitHub 会为标签生成源码下载包。当前发布说明见 [v0.7.0](releases/v0.7.0.md)，英文版位于对应语言目录。验证数量以最终报告为准。
 
 校验示例：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.6.0.exe'
+Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.7.0.exe'
 ```
 
 ## 提交与远程发布

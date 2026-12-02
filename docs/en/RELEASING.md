@@ -2,13 +2,15 @@
 
 [简体中文](../RELEASING.md) | **English**
 
-The first public version is v0.6.0. App and browser-extension versions (0.1.3) are maintained separately. The package-generation skill is not included in the first release.
+The current app is 0.7.0 and browser extension 0.1.5, with independently maintained versions. The first public version was v0.6.0. The package-generation skill is not included in distributions.
 
 ## Current release status
 
+The latest release is [v0.7.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.7.0), dated 2026-12-02. It includes the portable EXE with the latest settings layout, standalone extension 0.1.5 ZIP, and SHA256SUMS.txt. Runtime baseline `05a94d21ea2e09edd797840b50eb7cf357aa3ab7` passed [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46877725330). Subsequent release preparation changes only documentation; application and extension files are checked byte for byte against release source.
+
 The first public release, [v0.6.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.6.0), was published to `jiucha1943/ViewQuotaWithPet` on 2026-12-02. The wrap-up, continuation, and first-run correction records below retain historical states in chronological order. Statements such as “not yet pushed” and “repository not yet provided” apply only to those record times, not the current published status.
 
-The public tag points to commit `44f86c71790405dac0b2f9551b528f5320189502`. Its [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46824129377) completed successfully. This status was checked read-only on 2026-12-02; subsequent documentation alignment does not mean the version was rebuilt or republished.
+The first-release v0.6.0 tag points to commit `44f86c71790405dac0b2f9551b528f5320189502`. Its [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46824129377) completed successfully. Later releases do not modify that tag or its assets.
 
 Use the process below for future releases, updating version, target commit, and attachments for that release. Do not recreate or move the already public v0.6.0 tag.
 
@@ -23,20 +25,20 @@ Use the process below for future releases, updating version, target commit, and 
 
 GitHub Actions Windows checks run without real accounts. The workflow has repository-read permissions only; it does not push tags or publish releases. Observe the first hosted run separately: a local pass does not establish the remote result.
 
-For a future release containing 0.7.0 logging, check that both documentation languages point to **Settings → General → Query logs** and place **Apply query settings** to the right of the random-offset input on Usage. Use the isolated UI flow to verify the switch, clear confirmation, and saving interval/offset together. Do not rewrite the historical public 0.6.0 notes as though that release included logging.
+When releasing a version with query logging, check that both documentation languages point to **Settings → General → Query logs** and place **Apply query settings** to the right of the random-offset input on Usage. Use the isolated UI flow to verify the switch, clear confirmation, and saving interval/offset together. Do not rewrite the historical public 0.6.0 notes as though that release included logging.
 
 ## Release attachments
 
-- `ViewQuotaWithPet-0.6.0.exe`: Windows x64 portable app, including applicable licenses and the extension directory. Rename electron-builder's default filename containing spaces to this name before upload, avoiding mismatches when GitHub replaces spaces.
-- `ViewQuotaWithPet-Gemini-Bridge-0.1.3.zip`: standalone extension ZIP, with `manifest.json`, licenses, and third-party notices at its root. Users extract it to a stable directory and load it unpacked.
+- `ViewQuotaWithPet-0.7.0.exe`: Windows x64 portable app, including applicable licenses and the extension directory. Rename electron-builder's default filename containing spaces to this name before upload, avoiding mismatches when GitHub replaces spaces.
+- `ViewQuotaWithPet-Gemini-Bridge-0.1.5.zip`: standalone extension ZIP, with `manifest.json`, licenses, and third-party notices at its root. Users extract it to a stable directory and load it unpacked.
 - `SHA256SUMS.txt`: SHA-256 values generated for these attachments after final packaging.
 
-Put EXE/ZIP assets on GitHub Releases, not in source commits. GitHub generates source archives for the tag. See the [v0.6.0 release-notes draft](releases/v0.6.0.md); any validation counts in a draft must agree with the final report.
+Put EXE/ZIP assets on GitHub Releases, not in source commits. GitHub generates source archives for the tag. See the current [v0.7.0 notes](releases/v0.7.0.md) and their Chinese counterpart. Validation counts must agree with the final report.
 
 Example checksum command:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.6.0.exe'
+Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.7.0.exe'
 ```
 
 ## Committing and remote publication

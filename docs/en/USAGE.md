@@ -20,7 +20,7 @@ Sign in through the relevant official client first, then connect on the Connecti
 
 Codex requires a Codex CLI supporting the official quota-reading methods. The CLI manages authentication and normal renewal; this project only reads account and quota information. AGY requires an installed, signed-in AGY CLI. Its `models` preflight is reused within the app run for the same account and CLI version; each query runs `/usage` and checks account identity before and after. AGY defaults to off; while disabled, neither its query process nor identity reader is started.
 
-## Query logs (0.7.0 development)
+## Query logs (from 0.7.0)
 
 The **Query logs** section in **Settings → General** provides **Record quota queries**, **Open log folder**, and **Clear existing logs**. Logging defaults to on. Changes apply immediately without querying quotas. Clearing requires confirmation, removes only managed logs, and leaves querying and the logging switch unchanged. Disabling stops new records; startup still maintains the retention of existing files.
 
@@ -44,7 +44,7 @@ The new project's bridge listens only on `127.0.0.1:47616`, separately from the 
 
 App 0.6.0 includes extension 0.1.3, with Simplified Chinese, English, and Korean. The browser selects its language independently of the desktop app; unsupported languages fall back to English. Reload an existing extension to apply updated resources. Normal pairing is retained; a text-only update does not require pairing again.
 
-Extension 0.1.4 introduced support for the new `if_can_see_usage_limits` wrapper and explicitly sends `includeUsageLimits: true`. The current local app 0.7.0 uses extension 0.1.5, which adds log diagnostics. The extension's quota reader still works with published app 0.6.0. Restarting only the desktop app does not update the loaded extension: reload the updated directory at `chrome://extensions` or `edge://extensions`, verify version 0.1.5, then query manually once. Updating/reloading the same directory normally retains pairing. Loading a different directory may create a new extension identity requiring pairing again. A source fix does not automatically update the published 0.6.0 EXE or 0.1.3 ZIP.
+Extension 0.1.4 introduced support for the new `if_can_see_usage_limits` wrapper and explicitly sends `includeUsageLimits: true`. The current app 0.7.0 uses extension 0.1.5, which adds log diagnostics. The extension's quota reader still works with published app 0.6.0. Restarting only the desktop app does not update the loaded extension: reload the updated directory at `chrome://extensions` or `edge://extensions`, verify version 0.1.5, then query manually once. Updating/reloading the same directory normally retains pairing. Loading a different directory may create a new extension identity requiring pairing again. A source fix does not automatically update the published 0.6.0 EXE or 0.1.3 ZIP.
 
 This experimental feature uses an undocumented web interface and may break when the website changes. Pairing identifies a browser source, not a verified Google email. A multi-account web session may use its default account. The app does not receive Google cookies or access tokens. The extension does not independently poll Google; it only executes valid query instructions signed by the paired app.
 

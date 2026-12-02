@@ -2,7 +2,7 @@
 
 [简体中文](CHANGELOG.md) | **English**
 
-## Unreleased — 0.7.0 / Gemini browser extension 0.1.5
+## v0.7.0 — 2026-12-02 / Gemini browser extension 0.1.5
 
 - Add local query logs, enabled by default, recording actual query starts and success/failure/cancellation. General settings provide a switch, open-folder action, and confirmed clearing.
 - Adjust settings layout: query logs are grouped under General; the Usage page's **Apply query settings** button shares the random-offset input row and aligns to the right.

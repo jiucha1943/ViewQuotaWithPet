@@ -2,7 +2,7 @@
 
 [简体中文](../PROJECT.md) | **English**
 
-Direction confirmed on 2026-11-28. Current functionality is aligned with 0.6.0 as of 2026-12-02. The version history below retains each stage's historical scope.
+Direction confirmed on 2026-11-28. Current functionality is aligned with 0.7.0 as of 2026-12-02. The version history below retains each stage's historical scope.
 
 ## Purpose
 
@@ -24,7 +24,7 @@ The author licenses built-in Moonstar images and animations under MIT. Other imp
 
 ## Constraints for implementation and future extension
 
-The local 0.7.0 development version adds local query logs, enabled by default, and management controls in General. Gemini extension 0.1.5 supplies filtered stage diagnostics. Published 0.6.0 does not include logging; see the usage guide for retention, rotation and clearing.
+Version 0.7.0 adds local query logs, enabled by default, and management controls in General. Gemini extension 0.1.5 supplies filtered stage diagnostics. Published 0.6.0 does not include logging; see the usage guide for retention, rotation and clearing.
 
 The current layout groups the logging switch, open-folder action and clearing under **General → Query logs**. Usage retains query-policy configuration, with the apply button on the random-offset input row, aligned right, saving interval and offset together.
 
