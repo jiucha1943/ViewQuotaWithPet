@@ -29,9 +29,9 @@ OpenAI's brand usage terms and are not relicensed under this project's MIT licen
 
 ## Moonstar 内置角色与导入素材
 
-从 0.5.2 起，内置角色为用户指定的“星月猫 · Moonstar”，来自 moonstar-viewquota-v1-useredit.zip。基础图集、扩展图集、v3 片段清单及时长按原包保留；仅将 pet.json 的 ID 规范化为应用稳定的 builtin 标识。来源元数据、原 ZIP 与文件 SHA-256 记录在 src/assets/pets/builtin/provenance.json，原包来源说明保存在同目录 SOURCES.txt。
+从 0.5.2 起，内置角色为项目作者提供的“星月猫 · Moonstar”，来自 moonstar-viewquota-v1-useredit.zip。基础图集、扩展图集、v3 片段清单及时长按原包保留；pet.json 的 ID 规范化为应用稳定的 builtin 标识。来源元数据、原 ZIP 与原文件／当前文件 SHA-256 记录在 src/assets/pets/builtin/provenance.json；同目录 SOURCES.txt 在首发前补充了作者确认的生成来源和素材许可。
 
-按原包 SOURCES.txt 的声明，角色依据用户提供的参考图和经用户确认的概念生成；新概念与动画使用 OpenAI 内置图像生成工具于 2026-12-01 制作，后续做确定性的去底、提取和图集组织。参考图作者及许可未提供或独立核实，本项目不据此宣称角色素材适用 MIT，也不将其表示为 OpenAI 官方角色或商标。原参考素材保留其适用权利。
+项目作者于 2026-12-02 确认：参考图由作者在另一 AI 对话中通过原创文字描述生成，没有使用第三方参考素材；作者确认后的新概念与动画使用 OpenAI 内置图像生成工具于 2026-12-01 制作，后续做确定性的去底、提取和图集组织。作者同日明确同意将本项目内置的星月猫图片与动画按 MIT 许可提供，允许修改与再分发，完整许可见 LICENSE 及素材目录内 SOURCES.txt。本角色不是 OpenAI 官方角色或商标。
 
 此前版本使用用户提供的 Qingya 玉色小龙，采用最终清理边色图集前九行的无损裁切；0.5.2 起不再随包预装，历史来源记录保留在版本历史中。
 

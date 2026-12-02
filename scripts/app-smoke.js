@@ -85,7 +85,8 @@ async function run({
   );
   fs.mkdirSync(output, { recursive: true });
   const checks = [],
-    errors = [];
+    errors = [],
+    skipped = [];
   try {
     const displayScale =
       require("electron").screen.getPrimaryDisplay().scaleFactor;
@@ -1077,16 +1078,20 @@ async function run({
         "real Nappy Owl ZIP imports without activation, previews, switches, resolves fallbacks and rejects duplicate ID",
       );
     } else
-      checks.push(
-        "SKIPPED real Nappy Owl import/restart/delete: fixture ZIP unavailable",
+      skipped.push(
+        "real Nappy Owl import/restart/delete: optional fixture ZIP unavailable",
       );
     assert.deepEqual(errors, []);
     checks.push("no CSP or renderer errors observed");
     fs.writeFileSync(
       path.join(output, "report.json"),
-      JSON.stringify({ ok: true, checks, errors, displayScale }, null, 2),
+      JSON.stringify(
+        { ok: true, checks, skipped, errors, displayScale },
+        null,
+        2,
+      ),
     );
-    console.log(JSON.stringify({ ok: true, checks, output }));
+    console.log(JSON.stringify({ ok: true, checks, skipped, output }));
     app.quit();
   } catch (e) {
     fs.writeFileSync(

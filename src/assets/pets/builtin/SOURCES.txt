@@ -1,7 +1,30 @@
-Artwork provenance
-Character identity: user-provided reference image in this chat, then a generated idle concept approved by the user.
-Reference-image author and license were not supplied or independently verified.
-New concept and animation artwork: generated with OpenAI built-in image generation, 2026-12-01.
+Artwork provenance — Moonstar
+Reference artwork: generated in a separate AI conversation from the project author's original written character description. On 2026-12-02 the author confirmed that no third-party reference artwork was used.
+Concept and animation artwork: generated with OpenAI's built-in image generation tools on 2026-12-01, using the author's approved character concept.
 Processing: deterministic chroma removal, connected-component extraction, shared row scaling/registration and atlas composition. No procedural replacement character art.
-The original reference retains its applicable rights; this package does not assert a blanket MIT license over the character artwork.
-Tools: OpenAI create-pet bundled extraction, inspection, atlas composition, despill, atlas validation and preview scripts, adapted to ViewQuota v3 without ChatGPT upload.
+Tools: OpenAI create-pet extraction, inspection, atlas composition, despill, validation and preview scripts were used internally; their source code is not included in this artwork directory.
+Distribution: the project author authorized the built-in Moonstar images and animations under the MIT License on 2026-12-02. This is not an official OpenAI character or trademark.
+The original ZIP and original-file hashes are recorded separately from current distributed-file hashes in provenance.json.
+
+MIT License
+
+Copyright (c) 2026 ViewQuotaWithPet contributors
+Copyright (c) 2026 CodePet contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

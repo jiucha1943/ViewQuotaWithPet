@@ -20,8 +20,13 @@ if (process.env.VIEWQUOTA_SMOKE_SCALE) {
   args.push("--force-device-scale-factor=" + scale);
 }
 const env = { ...process.env, VIEWQUOTA_HOME: home };
-const fixture = "D:/Temporary/nappy-owl-codex-pet.zip";
-if (fs.existsSync(fixture)) env.VIEWQUOTA_IMPORT_FIXTURE = fixture;
+// Optional external test artwork is never a dependency of a clean checkout.
+if (env.VIEWQUOTA_IMPORT_FIXTURE) {
+  const fixture = path.resolve(env.VIEWQUOTA_IMPORT_FIXTURE);
+  if (!fs.existsSync(fixture) || !fs.statSync(fixture).isFile())
+    throw Error("VIEWQUOTA_IMPORT_FIXTURE must point to an existing pet ZIP");
+  env.VIEWQUOTA_IMPORT_FIXTURE = fixture;
+}
 delete env.ELECTRON_RUN_AS_NODE;
 function launch(phase) {
   return new Promise((resolve) => {

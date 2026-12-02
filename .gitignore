@@ -10,6 +10,10 @@
 /artifacts/
 /dist/
 /coverage/
+# Protect state if VIEWQUOTA_HOME is set to the checkout root.
+/settings.json
+/gemini-web-bridge.json
+/pets/
 *.log
 *.tmp
 .env
