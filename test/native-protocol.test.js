@@ -6,7 +6,7 @@ const test = require("node:test"),
   { createInterface } = require("node:readline");
 test(
   "native UTF-8 pipe recovers, supports arbitrary periods and switches between attached and topmost floating surfaces",
-  { skip: process.platform !== "win32", timeout: 15000 },
+  { skip: process.platform !== "win32", timeout: 28000 },
   async () => {
     let source = fs.readFileSync(
       path.join(__dirname, "../src/windows-taskbar-host.cs"),
@@ -52,9 +52,14 @@ test(
       } catch {}
     });
     const exit = new Promise((resolve) => child.once("close", resolve));
-    async function until(check) {
-      for (let i = 0; i < 200; i++) {
+    async function until(check, timeoutMs = 5000) {
+      const deadline = performance.now() + timeoutMs;
+      while (performance.now() < deadline) {
         if (check()) return;
+        if (child.exitCode !== null)
+          throw Error(
+            "Native host exited before the expected event: " + diagnostics,
+          );
         await new Promise((r) => setTimeout(r, 25));
       }
       throw Error("Native protocol timeout " + diagnostics);
@@ -81,7 +86,9 @@ test(
     try {
       child.stdin.write(Buffer.from(source).toString("base64") + "\n");
       child.stdin.write(JSON.stringify(state([row(1)])) + "\n");
-      await until(() => events.some((e) => e.type === "attached"));
+      // Cold C# compilation on a shared Windows runner can exceed five seconds.
+      // Keep subsequent pipe/interaction deadlines short once the host is ready.
+      await until(() => events.some((e) => e.type === "attached"), 15000);
       assert.ok(events.some((e) => e.attached && e.child && e.rendered));
       child.stdin.write(JSON.stringify({ rows: [null] }) + "\n");
       await until(() => events.some((e) => e.type === "input-error"));
