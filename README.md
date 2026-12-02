@@ -13,6 +13,14 @@
 - 内置“星月猫 · Moonstar”，支持鼠标交互、额度事件动画，以及通用九行 ZIP 和专属 v3 动画资源包导入。
 - 界面支持简体中文、英文、韩文及跟随系统；修改语言后完全退出并重启生效。
 
+任务栏组件的完整布局：
+
+<img src="docs/images/taskbar-full.png" alt="任务栏完整布局：Codex、AGY、Gemini 的五小时与每周额度、倒计时及进度条" width="612">
+
+空间较小时可使用紧凑布局：
+
+<img src="docs/images/taskbar-compact.png" alt="任务栏紧凑布局：按来源分组显示五小时与每周剩余额度" width="306">
+
 ![额度详情预览](docs/images/quota-popup.png)
 
 ![内置角色与动画设置预览](docs/images/pet-settings.png)
