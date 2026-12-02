@@ -1,5 +1,7 @@
 # 扩展服务商与本地化
 
+**简体中文** | [English](en/ADDING_PROVIDERS.md)
+
 ## 注册接口
 
 本项目支持通过修改源码添加适配器，不提供运行时安装第三方脚本的插件功能。通用调度、设置、详情和任务栏均读取 ProviderRegistry，不包含内置服务商清单。
@@ -54,7 +56,7 @@ icon 支持 letter、star、image；缺失时使用通用 Q。image 的 dark/lig
 
 新增文案使用稳定语义键和占位符，不拼接可翻译句子。主进程使用 t，页面使用启动快照中的资源；C# 接收已经翻译的文本。新增语言需要补齐所有键、保留占位符并扩展语言注册逻辑及设置选项。日期格式依当前界面语言。
 
-浏览器扩展资源位于 browser-extension/gemini-web/_locales，使用 Chrome i18n 的 messages.json，当前默认 zh_CN。扩展与主应用独立运行，因此使用浏览器要求的资源格式。
+浏览器扩展资源位于 browser-extension/gemini-web/_locales，使用 Chrome i18n 的 messages.json，当前默认 en。扩展与主应用独立运行，因此使用浏览器要求的资源格式。
 
 ## 验证要求
 

@@ -1,5 +1,7 @@
 # 变更记录
 
+**简体中文** | [English](CHANGELOG.en.md)
+
 ## v0.6.0 — 首个公开版本
 
 - 提供 Codex、AGY、Gemini 网页端额度监测，五小时／周额度并列展示。

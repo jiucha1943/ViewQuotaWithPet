@@ -1,0 +1,105 @@
+# Usage guide
+
+[简体中文](../USAGE.md) | **English**
+
+## Starting and exiting
+
+Windows is currently supported, with a tray menu, taskbar quotas, details, settings, and a desktop pet.
+
+Local development requires Node.js 22 or newer, Windows PowerShell, and the system .NET Framework. After obtaining the repository, run `npm ci`, then `npm start`; alternatively, double-click `Start.cmd` at the root. You do not need to reinstall existing dependencies. `npm start -- --settings` opens Settings directly; `npm start -- --usage` opens quota details.
+
+Use `npm run pack` to build a runnable directory or `npm run dist` for the portable app. Output goes to `artifacts/`. Run one version at a time: a second launch brings up the existing instance. Right-click the tray to open quotas or settings, toggle the taskbar display, or quit. Closing Settings does not exit the resident app.
+
+## Settings and queries
+
+General provides the UI language, launch-at-login option, quota-widget visibility, and display mode. Choose Simplified Chinese, English, Korean, or the system language; save, quit from the tray, and restart to apply it. System-language selection maps `zh` variants to Simplified Chinese, `en` to English, and `ko` to Korean; other languages fall back to English. The running session keeps its original language, and saving a language preference does not query quotas. Usage provides provider switches, the startup-query switch, and the automatic interval. All query entry points share switches, in-flight requests, a 30-second cooldown, rate-limit backoff, and authentication suspension. Network-error backoff or a server-required wait may exceed 30 seconds.
+
+Only Codex is enabled by default; AGY and Gemini Web are off. Startup queries are on, and the automatic interval is 0. An interval of 0 disables periodic queries without disabling the independent startup switch. Set the interval in whole minutes: 1 is the minimum positive value. The random-offset limit is an independent nonnegative integer in minutes, defaulting to ±5 minutes. For a positive interval, the limit cannot exceed the interval. Apply query settings to save both values together; an offset of 0 disables randomness. The next-query timestamp is the actual scheduled time, including the offset. Missed requests are not replayed after sleep.
+
+Sign in through the relevant official client first, then connect on the Connections page. There are no account-switching, login, logout, or account-deletion operations. Authentication or permission failures suspend queries, and suspension survives restarts. Fix the official sign-in and reconnect to resume; the cooldown still applies.
+
+Codex requires a Codex CLI supporting the official quota-reading methods. The CLI manages authentication and normal renewal; this project only reads account and quota information. AGY requires an installed, signed-in AGY CLI. Its `models` preflight is reused within the app run for the same account and CLI version; each query runs `/usage` and checks account identity before and after. AGY defaults to off; while disabled, neither its query process nor identity reader is started.
+
+## Pairing Gemini Web
+
+1. Enable Gemini Web on the Usage page.
+2. Open the extension directory from Connections. Enable developer mode in Chrome or Edge's extension manager, then load that directory as an unpacked extension.
+3. Sign in to Gemini normally in that browser profile. Prefer a profile with only one signed-in Google account.
+4. Generate a pairing code on the app's Connections page. Enter a browser-source name and the code in the extension popup. The code expires after two minutes and can be used once.
+5. Query manually when the browser connection is ready. Normal app/browser restarts restore the local connection without pairing again. Background recovery may take about 30 seconds; a missed startup query is not replayed.
+
+The new project's bridge listens only on `127.0.0.1:47616`, separately from the old project's port and pairing identity. Load this project's extension; pairing from the old extension cannot be reused. The browser must be running, but the quota page need not stay open. The app does not automatically launch the browser.
+
+App 0.6.0 includes extension 0.1.3, with Simplified Chinese, English, and Korean. The browser selects its language independently of the desktop app; unsupported languages fall back to English. Reload an existing extension to apply updated resources. Normal pairing is retained; a text-only update does not require pairing again.
+
+This experimental feature uses an undocumented web interface and may break when the website changes. Pairing identifies a browser source, not a verified Google email. A multi-account web session may use its default account. The app does not receive Google cookies or access tokens. The extension does not independently poll Google; it only executes valid query instructions signed by the paired app.
+
+## Reading quotas
+
+Left-click the taskbar to query manually; right-click to open cached details. Opening details does not use the network. Codex shows base quotas, AGY shows only Gemini Models, and Gemini Web is separate. Each group has an icon and `5h/Wk`. Future adapters can declare other numbers and types of fixed periods.
+
+Only source cards scroll in quota details; the top controls and bottom timestamps stay fixed. Each card retains its source's latest query time. The footer shows the next automatic query and the most recent successful query from any source during the current app run. Without a successful query it shows no record. Failed queries, cooldown blocks, disabling a source, and local countdown updates do not advance this successful-query timestamp.
+
+- Percentage and countdown: currently available display data.
+- Spinning ring: an actual query is in progress.
+- `—`: missing quota/reset data, a failed query, or current unavailability.
+- Red `error`: local parsing found an incompatible format or invalid data.
+
+In full layout, all three nonnumeric states use gray tracks. Compact layout retains each period's percentage/state; countdowns remain available in tooltips and details.
+
+General settings and the tray provide four modes:
+
+- **Automatic:** use compact when the full layout is wider than half the distance from the taskbar's left edge to the tray's left boundary; otherwise use full. Exactly half still uses full. App-icon occupancy is not measured, and automatic selection never enters floating mode. Display scaling and enabled periods affect the calculation.
+- **Full:** always show the original icons, quota frames, percentages, countdowns, and time bars.
+- **Compact:** arrange periods and percentages in two rows beside each source icon. More than two periods add columns; the period count is not fixed. The current three sources/six periods use about 282 logical pixels, compared with about 588 for full layout.
+- **Floating:** manually move the widget out of the taskbar into a separate always-on-top full-layout window, without taking focus or adding a taskbar button. Left-click queries, right-click opens details, and left-drag moves it without querying. The saved position is restored at startup and constrained to visible screens after display changes. Background and border follow the system light/dark theme.
+
+The widget-visibility switch applies to all four modes independently of the desktop pet. The selected mode is saved. Restoring a manually selected floating mode at startup is not an automatic layout decision. Switching modes, dragging, and opening details do not query quotas. The half-width rule is a layout estimate and does not reserve space with Windows, so it cannot guarantee no overlap for every combination of taskbar icons. Select compact or floating manually if needed.
+
+Codex and AGY use a local pause-at-full display rule. At an exact raw 100%, or after a local period reaches zero, the countdown stops at the full period, the time bar stays full, and no estimated absolute reset time is shown. Queries confirming consumption restore the server-based countdown. Values such as 99.6% that merely round to 100% still count down. A full, unused state can omit the server reset time; parse errors and other failures still take precedence. Gemini Web keeps counting down even at full quota. This is a local rule agreed from usage observations, not an official guarantee for every provider plan or period.
+
+Countdowns update locally without requests. When a valid period reaches zero, the display restores 100% and advances time from the previous reset anchor. This only changes the display; it does not prove that the provider has granted new quota. Query for accuracy. Successful results replace local estimates; failure or authentication suspension does not automatically restore normal readings. Query timestamps always represent actual queries.
+
+## Pets and animations
+
+The built-in “星月猫 · Moonstar” is shown by default, stays on top without its own taskbar button, and does not wander autonomously. Single-click plays `Clicked`; double-click plays only `DoubleClicked`. Missing dedicated clips fall back to waving and jumping. Dragging plays directional clips according to horizontal movement; they stop when movement stops. Release does not generate a click. Holding for at least 500 ms is not a click. The app reads Windows' double-click timing and drag threshold, falling back to 500 ms and 4 logical pixels.
+
+In **Settings → Pets & animations**, import a ZIP and preview it, then activate the pet to change the desktop character. Duplicate IDs are rejected. Built-in Moonstar cannot be deleted. Deleting the active imported pet switches back to Moonstar and deletes only the app's copy. Original ZIPs and images are unchanged. WebP is decoded locally and stored as PNG. See the [package specification](PET_PACKAGES.md).
+
+A ZIP downloaded from an animation site can import as a generic package when it contains exactly one `pet.json` and its referenced transparent PNG/WebP, using a 1536×1872 atlas with eight columns, nine rows, and 192×208 cells. No `viewquota.json` is needed. Valid frames must run consecutively from the left of each row; see the specification for counts and action order. Other layouts need conversion. Downloaded artwork follows its author's license. Built-in Moonstar images and animations are authorized under MIT by this project's author; see [third-party notices](../../THIRD_PARTY_NOTICES.en.md).
+
+The built-in artwork introduced in 0.5.2 comes from the user-specified `moonstar-viewquota-v1-useredit.zip`, which actually contains v3 resources. Images and custom timing are preserved: `use-up` is 1730 ms, `long-break` 2000 ms, and `query` 1180 ms. App rules still decide loops and triggers. Old configurations selecting `qingya` migrate to stable ID `builtin` while preserving position, size, and other settings. Imported-pet selections remain selected; choose Moonstar explicitly in Settings if desired.
+
+Since 0.5.0, generic nine-row ZIPs keep their format. Custom resources use `viewquota.json` v3 with `atlases` and `clips`, mapping registered extension clips to atlas/row indices. All extension atlases are 1536×1872. The default duration is 155 ms per frame; optional arrays are truncated or padded. Custom v1/v2 are explicitly rejected without conversion. Preview shows the actual resolution path. Fallback uses the resolved clip's complete visuals and timing; animation definitions still govern loops and interruptions. See [Creating and organizing pet packages](CREATING_PET_PACKAGES.md) for steps and copyable manifests.
+
+Default pet size is 192×208 logical pixels, adjustable from 50% to 200%. Drop positions are saved and constrained to usable screens during restoration or display changes. The tray's pet-visibility switch is independent of taskbar visibility. Hiding stops pet rendering and random interactions while quota scheduling continues. Showing it again displays only the current default state, without replaying temporary animations missed while hidden.
+
+Since 0.5.1, showing or restoring the pet after size/screen constraints reapplies always-on-top. While visible, native topmost state and window order are reapplied every two seconds. Recovery does not activate focus, change geometry or animation, or query quotas. The timer does not reshow a hidden or exiting pet. Windows still controls ordering among multiple topmost windows; recovery prevents one ordering change from leaving the pet persistently behind.
+
+Since 0.4.1, startup requests `Greeting`, single-click `Clicked`, and double-click `DoubleClicked`. They request `greeting`, `clicked`, and `double-clicked`, falling back to `waving`, `waving`, and `jumping`. Different animations restart independently after interruption even when using the same artwork.
+
+Actual queries request `Query`, looping `review` if `query` is absent. Success and failure are mutually exclusive result branches: failure requests only `Failed`; success considers `EndBreak` before `UseUp` for raw remaining quota below 10%. At most one result animation plays per batch. Entry points blocked by cooldown or disabled sources do not trigger failure animations. User actions take precedence; interrupted event animations are not replayed. Clicking during `Query` returns to the default after the click animation, even if the query is still running.
+
+The no-consumption threshold defaults to 180 minutes and observes all enabled quotas together. Only a decrease in a queried raw percentage counts as consumption. A complete query establishes the first baseline; a later complete query confirming the threshold enters `LongBreak`, without an extra request. Increases and local resets do not count as resumed usage. Failure interrupts a pending continuous observation but does not itself end an established break. Restarting, reconnecting, or changing the monitored set rebuilds observation. Save after changing the threshold or random-interaction settings.
+
+Random interactions default to on, with a 10–30 minute wait. At expiry, `Random1` or `Random2` is chosen with equal probability and accepted only while idle; a busy pet skips the attempt and reschedules. Resolution follows `random1 → clicked → waving` and `random2 → double-clicked → jumping`. A click/double-click interrupting a random action starts its interaction from the first frame and reschedules the random wait. Configure positive integer minutes; actual random waits use whole seconds. Wakeup resamples rather than replaying missed actions.
+
+## Configuration and validation
+
+### Historical Gemini bridge update: app 0.4.2 / extension 0.1.1
+
+This records the update procedure introduced with extension 0.1.1. The current 0.6.0 release includes **extension 0.1.3**; load that version for current use.
+
+These changes were in the browser extension, so restarting only the app did not update loaded extension code. The development directory is `browser-extension/gemini-web`; portable builds expose their bundled directory through **Settings → Connections → Open extension folder**. On `chrome://extensions` or `edge://extensions`, check that the extension uses the new directory, reload it, and verify its version (0.1.1 for that historical update). If it points to an old `artifacts` directory, load the newer directory; pair again if this creates a new extension identity. Reloading the same directory retains pairing.
+
+Then use the Gemini card's connect/reconnect action. This clears authentication suspension saved by the old version; ordinary refresh or restart does not. Existing cooldowns still apply. The updated reader discovers quota entry points from `/usage`, supports `UsagePageSurface` and the older `UsagePageLoading`, and excludes translation `messages` scripts. Missing quota scripts produce parse failures; a Google sign-in link alone does not prove logout. HTTP 401/403 still suspend for authentication/permission errors. Unverified redirects count as network failures without following unknown targets.
+
+The default configuration directory is Windows `AppData/Roaming/ViewQuotaWithPet`. `settings.json` stores UI preferences, query policy, cooldowns, and suspension. `gemini-web-bridge.json` stores local pairing, not Google credentials. `VIEWQUOTA_HOME` selects an isolated directory. The app does not automatically read CodePet configuration or modify Codex's `config.toml`.
+
+The `pet` settings store character, visibility, size, position, and animation parameters. Imported copies live in the `pets` subdirectory. No-consumption observation exists only in the current run, is not persisted, and is not shared with the old project.
+
+`quotaDisplay` stores `mode` (`auto/full/compact/floating`) and `floatingPosition`. Old configurations default to `auto` while retaining widget visibility. Floating positions use native-host screen coordinates and are constrained to current monitors on restoration.
+
+`npm test` discovers only this repository's `test` directory, not the local old project. `npm run smoke` uses isolated configuration, simulated quotas, and hidden Electron pages. `npm run test:native` checks C# rendering under a hidden parent window. Screenshots and reports are kept under ignored `tmp/`.
+
+See [validation records (Chinese)](../VALIDATION.md) for completed checks and [Adding quota providers](ADDING_PROVIDERS.md) for source interfaces.

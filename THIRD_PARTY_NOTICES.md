@@ -1,5 +1,7 @@
 # 项目来源与第三方声明
 
+**简体中文** | [English](THIRD_PARTY_NOTICES.en.md)
+
 ## CodePet 来源与实际复用
 
 ViewQuotaWithPet 从 [nokryong/CodePet](https://github.com/nokryong/CodePet) 的本地修改版发展而来，独立维护，不是原项目或各服务商的官方版本。感谢 CodePet 原作者与贡献者提供的基础工作。

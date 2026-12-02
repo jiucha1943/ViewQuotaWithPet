@@ -1,6 +1,8 @@
-# 角色与动画行为（0.5.0）
+# 角色与动画行为（0.6.0）
 
-行为确认于 2026-11-28，资源架构于 2026-11-30 迁移至 0.4.0，随后在 0.4.1 拆分启动、点击与随机动画名称。本文记录现有触发和播放规则；资源文件的具体格式见 [动画资源包规格](PET_PACKAGES.md)，实际验证边界见 [验证记录](VALIDATION.md)。
+**简体中文** | [English](en/ANIMATION_PLAN.md)
+
+本文按 2026-12-02 的 0.6.0 实现校准。行为确认于 2026-11-28，资源架构于 2026-11-30 迁移至 0.4.0，随后在 0.4.1 拆分启动、点击与随机动画名称，0.5.0 引入专属资源 v3。本文记录现有触发和播放规则；资源文件的具体格式见 [动画资源包规格](PET_PACKAGES.md)，实际验证边界见 [验证记录](VALIDATION.md)。
 
 ## 职责边界
 
@@ -88,7 +90,7 @@ Random1 被单击触发的 Clicked 打断、Random2 被双击触发的 DoubleCli
 
 ### 指定资源与导入删除验收
 
-从 0.5.2 起，内置角色使用用户指定的“星月猫 · Moonstar”v3 资源包。基础与扩展 PNG、viewquota.json 和 SOURCES.txt 原样复制，片段时长保持用户修改后的值；仅将 pet.json 的资源 ID 改为稳定的 builtin。来源 ZIP 元数据和 SHA-256 在 src/assets/pets/builtin/provenance.json。旧 Qingya 选择自动迁移，导入角色选择不变；不修改原 ZIP。原 Qingya 不再随包预装。
+从 0.5.2 起，内置角色使用用户指定的“星月猫 · Moonstar”v3 资源包。基础与扩展 PNG、viewquota.json 原样保留，片段时长保持用户修改后的值；pet.json 的资源 ID 改为稳定的 builtin。作者于 2026-12-02 确认参考图由其原创文字描述生成，并授权内置图片与动画采用 MIT；SOURCES.txt 已据此更新，不再与原 ZIP 中的说明逐字相同。来源 ZIP 元数据、原始与当前文件的 SHA-256 分别保存在 src/assets/pets/builtin/provenance.json。旧 Qingya 选择自动迁移，导入角色选择不变；不修改原 ZIP。原 Qingya 不再随包预装。
 
 用户随后提供的 nappy-owl-codex-pet.zip（Nappy Owl）作为真实 ZIP 导入与删除验收样例，不作为预装角色随发行版提供。导入入口选择 ZIP，包内 pet.json 与其引用的透明 PNG/WebP 图集组成九行通用资源；导入后使用应用自己的资源副本，不依赖原 ZIP 继续存在。
 
