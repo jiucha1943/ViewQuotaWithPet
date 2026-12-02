@@ -1,5 +1,6 @@
 const { t } = require("./i18n");
 const { definitions } = require("./provider-definitions");
+const { diagnosticSummary } = require("./query-diagnostics");
 const COOLDOWN_MS = 30000;
 const MAX_MINUTES = Math.floor(Number.MAX_SAFE_INTEGER / 60000);
 const validMinutes = (value) =>
@@ -46,10 +47,11 @@ function validatePolicy(value, providers = definitions) {
   return normalizePolicy({ ...value, jitterMinutes: jitter }, providers);
 }
 class QueryError extends Error {
-  constructor(kind, message, { retryAfterMs = 0 } = {}) {
+  constructor(kind, message, { retryAfterMs = 0, diagnostics } = {}) {
     super(message || t("query.error." + kind));
     this.kind = kind;
     this.retryAfterMs = retryAfterMs;
+    this.diagnostics = diagnosticSummary(diagnostics);
   }
 }
 function classifyError(error) {

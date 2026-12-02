@@ -79,6 +79,7 @@ export function createBridgeClient({
           ? error.kind
           : "network",
         retryAfterMs: error.retryAfterMs || 0,
+        diagnostics: error.diagnostics,
       };
     } finally {
       clearTimeout(timer);

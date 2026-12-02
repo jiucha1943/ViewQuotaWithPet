@@ -60,6 +60,8 @@ icon 支持 letter、star、image；缺失时使用通用 Q。image 的 dark/lig
 
 ## 验证要求
 
+0.7.0 起，统一查询调度记录实际查询的开始、结果和耗时。适配器可在解析结果的 diagnostics，或 QueryError 选项的 diagnostics 中提供阶段诊断，统一由 src/query-diagnostics.js 筛选。只支持固定词表中的 stage／reason／format、HTTP 状态、计数及字段存在标志；不要传入原始错误文字、响应、URL、账号或凭据。未提供时仍记录查询结果，并区分 adapter-query 与 adapter-parse 的失败阶段。
+
 提供原始响应样例与纯解析测试，覆盖缺失、重复、非法数值、未知结构和取消。用模拟账号验证身份变化与来源失败，不把别人的旧数据重新标为新账号。core.test.js 展示四家模拟服务商及 1/2/3/4 个周期的动态展示测试，native-protocol.test.js 验证真实 UTF-8 管道及坏消息恢复。
 
 周期定义还可指定 pauseWhenFull:boolean，默认 false。为 true 时，原始额度恰为 100% 或本地固定周期归零后，展示为完整周期且不推算绝对重置时刻。此时 countdownPaused 为 true、resetAt 为 null，详情应显示待使用说明。不要通过舍入后的整数百分比判断；计时策略属于适配器元数据，不在通用界面按厂商名称分支。

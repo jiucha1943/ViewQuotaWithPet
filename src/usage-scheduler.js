@@ -15,6 +15,7 @@ class UsageMonitor extends EventEmitter {
       random = Math.random,
       setTimer = setTimeout,
       clearTimer = clearTimeout,
+      log = () => {},
     } = {},
   ) {
     super();
@@ -26,12 +27,14 @@ class UsageMonitor extends EventEmitter {
       random,
       setTimer,
       clearTimer,
+      log,
     });
     this.policy = normalizePolicy(policy, loaders);
     this.rows = new Map();
     this.pending = new Map();
     this.batch = null;
     this.batchSerial = 0;
+    this.querySerial = 0;
     this.epochs = new Map();
     this.metadata = new Map();
     this.running = false;
@@ -199,6 +202,16 @@ class UsageMonitor extends EventEmitter {
           notice: null,
         });
         this.save();
+        const trace = { queryId: ++this.querySerial, providerId: id, source };
+        let outcome = "cancelled",
+          kind = "aborted",
+          diagnostics;
+        const record = (entry) => {
+          try {
+            this.log({ ...trace, ...entry });
+          } catch {}
+        };
+        record({ event: "query-start" });
         const job = Promise.resolve()
           .then(() => loader.load())
           .then((result) => {
@@ -215,6 +228,15 @@ class UsageMonitor extends EventEmitter {
             const windows = result.usage?.windows || [];
             const failure = result.failure;
             const error = result.usage?.error || null;
+            kind =
+              failure?.kind ||
+              (windows.some((w) => w.parseError)
+                ? "parse"
+                : error
+                  ? "unavailable"
+                  : undefined);
+            outcome = kind ? "failure" : "success";
+            diagnostics = failure?.diagnostics || result.diagnostics;
             const completedAt = this.now();
             if (!failure && !error) this.lastSuccessAt = completedAt;
             const old = this.rows.get(id);
@@ -272,12 +294,21 @@ class UsageMonitor extends EventEmitter {
               !this.running
             )
               return;
+            outcome = "failure";
+            kind = "network";
             this.rows.set(id, {
               ...this.empty(loader),
               error: t("query.error.network"),
             });
           })
           .finally(() => {
+            record({
+              event: "query-end",
+              outcome,
+              kind,
+              diagnostics,
+              durationMs: this.now() - now,
+            });
             if (this.pending.get(id) === job) this.pending.delete(id);
             this.save();
             this.publish();

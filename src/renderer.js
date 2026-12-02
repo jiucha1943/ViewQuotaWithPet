@@ -144,6 +144,7 @@ function showView() {
       control(t("app.showBar"), null, quotaVisible),
       control(t("settings.quotaMode"), t("settings.quotaModeHelp"), quotaMode),
     );
+    renderQueryLogs(content);
   } else {
     if (view === "usage") {
       const policy = state.monitor.policy;
@@ -170,6 +171,7 @@ function showView() {
       content.append(row, element("p", t("usage.intervalHelp"), "muted"));
       const jitterRow = element("div", null, "actions"),
         jitter = element("input");
+      jitterRow.id = "query-jitter-row";
       jitter.id = "query-jitter";
       jitter.type = "number";
       jitter.min = "0";
@@ -203,11 +205,8 @@ function showView() {
         });
       });
       apply.id = "save-query-schedule";
-      content.append(
-        jitterRow,
-        element("p", t("usage.jitterHelp"), "muted"),
-        apply,
-      );
+      jitterRow.append(apply);
+      content.append(jitterRow, element("p", t("usage.jitterHelp"), "muted"));
     }
     if (view === "connections")
       content.append(element("p", t("connection.help"), "muted"));
@@ -217,6 +216,30 @@ function showView() {
     renderCards();
   }
   renderSchedule();
+}
+function renderQueryLogs(content) {
+  const logs = element("section", null, "card");
+  const logToggle = checkbox(state.settings.queryLogging, (value) =>
+    save({ queryLogging: value }),
+  );
+  logToggle.id = "query-log-enabled";
+  const logStatus = element("p", "", "muted");
+  logStatus.id = "query-log-status";
+  const actions = element("div", null, "actions");
+  const openLogs = button(t("logs.open"), () => api.openLogs());
+  openLogs.id = "query-log-open";
+  const clearLogs = button(t("logs.clear"), async () => {
+    if (await api.clearLogs()) message(t("logs.cleared"));
+  });
+  clearLogs.id = "query-log-clear";
+  actions.append(openLogs, clearLogs);
+  logs.append(
+    element("h2", t("logs.title")),
+    control(t("logs.enabled"), t("logs.help"), logToggle),
+    logStatus,
+    actions,
+  );
+  content.append(logs);
 }
 function statusText(row) {
   if (row.disabled) return t("usage.disabled");
@@ -391,6 +414,13 @@ function renderCards() {
 }
 function renderSchedule() {
   if (!state) return;
+  const logStatus = $("#query-log-status");
+  if (logStatus)
+    logStatus.textContent = state.queryLog?.issue
+      ? t("logs.writeError")
+      : state.queryLog?.dropped
+        ? t("logs.dropped", [state.queryLog.dropped])
+        : "";
   const m = state.monitor;
   const nextText = m.nextAt
     ? t("usage.next", [date(m.nextAt)])
@@ -424,6 +454,8 @@ function update(value) {
   if (quotaMode) quotaMode.value = value.settings.quotaDisplay.mode;
   const quotaVisible = $("#quota-component-visible");
   if (quotaVisible) quotaVisible.checked = value.settings.taskbarUsageVisible;
+  const logToggle = $("#query-log-enabled");
+  if (logToggle) logToggle.checked = value.settings.queryLogging;
   if (view === "pets") window.petSettings?.update(value);
   renderCards();
   renderSchedule();

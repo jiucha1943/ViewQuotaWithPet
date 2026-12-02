@@ -1,5 +1,6 @@
 const { t } = require("./i18n");
 const { classifyError } = require("./usage-policy");
+const { diagnosticSummary } = require("./query-diagnostics");
 
 function publicAccount(account) {
   return {
@@ -82,14 +83,17 @@ class CurrentAccountMonitor {
     entry.job = Promise.resolve()
       .then(async () => {
         let result;
+        let stage = "adapter-query";
         try {
           controller.signal.throwIfAborted();
           const raw = await adapter.query({ signal: controller.signal });
+          stage = "adapter-parse";
           const data = adapter.parse(raw);
           const rows = data.account?.hasAuth
             ? [publicAccount(data.account)]
             : [];
           result = {
+            diagnostics: diagnosticSummary(data.diagnostics),
             accounts: rows,
             source: data.source || null,
             plan: data.plan || "",
@@ -137,6 +141,7 @@ class CurrentAccountMonitor {
             failure: {
               kind: error.kind,
               retryAfterMs: error.retryAfterMs || 0,
+              diagnostics: { stage, ...diagnosticSummary(error.diagnostics) },
             },
           };
         }

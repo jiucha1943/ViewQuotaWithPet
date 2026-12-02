@@ -12,8 +12,11 @@ Track remaining AI service quotas through a taskbar widget and a desktop pet, wi
 - Choose automatic, full, or compact taskbar layouts, or manually switch to a draggable, always-on-top floating widget.
 - View remaining percentages, local countdowns, reset times, the latest successful query, and the next automatic query.
 - Configure sources, startup queries, automatic intervals, and random offsets, with shared cooldowns, rate-limit backoff, and suspension after authentication failures.
+- Query logs (0.7.0 development): keep actual query events and diagnostic summaries locally, with daily rotation, automatic cleanup, and controls in General settings. Not included in published 0.6.0.
 - Use the built-in Moonstar pet, mouse interactions, quota-event animations, and imports of generic nine-row ZIPs or custom v3 animation packages.
 - Use Simplified Chinese, English, Korean, or the system language. Language changes take effect after fully exiting and restarting the app.
+
+In the 0.7.0 development version, manage logs in **Settings → General → Query logs**. In **Settings → Usage**, **Apply query settings** sits to the right of the random-offset input and saves both the automatic interval and random offset. See the [usage guide](docs/en/USAGE.md) for the full rules.
 
 Full taskbar layout:
 

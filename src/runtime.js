@@ -1,7 +1,7 @@
 const { CurrentAccountMonitor } = require("./current-account-monitor");
 const { UsageMonitor } = require("./usage-scheduler");
 const { clearUsageCache } = require("./provider-usage");
-function createRuntime(registry, config) {
+function createRuntime(registry, config, { log = () => {} } = {}) {
   const accounts = new CurrentAccountMonitor(registry.adapters, {
     clearCache: clearUsageCache,
   });
@@ -15,6 +15,7 @@ function createRuntime(registry, config) {
   }));
   const settings = config.read();
   const monitor = new UsageMonitor(loaders, {
+    log,
     policy: settings.usageQuery,
     savedState: settings.usageQueryState,
     persist: (value) => config.save({ usageQueryState: value }),

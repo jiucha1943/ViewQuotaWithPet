@@ -74,6 +74,7 @@ async function run({
   registry,
   runtime,
   bridge,
+  queryLog,
   pets,
   getWindows,
 }) {
@@ -421,7 +422,7 @@ async function run({
     );
     assert.equal(
       await win.webContents.executeJavaScript(
-        'document.querySelectorAll(".card").length',
+        'document.querySelectorAll("#cards .card").length',
       ),
       3,
     );
@@ -485,6 +486,85 @@ async function run({
     assert.ok(text.includes("62%") && text.includes("38%"));
     checks.push(
       "mock quotas reach real settings renderer without removed providers",
+    );
+    await queryLog.flush();
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'Boolean(document.querySelector("#query-log-enabled"))',
+      ),
+      false,
+    );
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'document.querySelector("#save-query-schedule").parentElement === document.querySelector("#query-jitter").parentElement',
+      ),
+      true,
+    );
+    await win.webContents.executeJavaScript('location.hash="general"');
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'Boolean(document.querySelector("#query-log-enabled"))',
+      ),
+    );
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'document.querySelector("#query-log-enabled").checked',
+      ),
+      true,
+    );
+    const readLogs = () =>
+      fs
+        .readdirSync(queryLog.directory)
+        .filter((n) => /^query-.*\.jsonl$/.test(n))
+        .flatMap((n) =>
+          fs
+            .readFileSync(path.join(queryLog.directory, n), "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map(JSON.parse),
+        );
+    const logged = readLogs();
+    assert.equal(logged.filter((r) => r.event === "query-start").length, 3);
+    assert.equal(logged.filter((r) => r.outcome === "success").length, 3);
+    assert.ok(!JSON.stringify(logged).includes("fixture@example.test"));
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-log-enabled").click()',
+    );
+    await until(
+      () => config.read().queryLogging === false && !queryLog.enabled,
+    );
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-log-enabled").click()',
+    );
+    await until(() => config.read().queryLogging === true && queryLog.enabled);
+    const { dialog } = require("electron"),
+      originalDialog = dialog.showMessageBox;
+    let confirmation = 0;
+    dialog.showMessageBox = async () => ({ response: confirmation });
+    try {
+      assert.equal(
+        await win.webContents.executeJavaScript("window.quotaApp.clearLogs()"),
+        false,
+      );
+      assert.equal(readLogs().length, logged.length);
+      confirmation = 1;
+      assert.equal(
+        await win.webContents.executeJavaScript("window.quotaApp.clearLogs()"),
+        true,
+      );
+      assert.equal(readLogs().length, 0);
+    } finally {
+      dialog.showMessageBox = originalDialog;
+    }
+    checks.push(
+      "query logs capture real mock queries, toggle through settings, and require confirmation to clear without leaking accounts",
+    );
+    await win.webContents.executeJavaScript('location.hash="usage"');
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'Boolean(document.querySelector("#query-jitter"))',
+      ),
     );
     for (const id of ["codex", "agy"]) {
       const row = runtime.monitor.rows.get(id);

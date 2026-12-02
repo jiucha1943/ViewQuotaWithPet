@@ -23,6 +23,8 @@ Use the process below for future releases, updating version, target commit, and 
 
 GitHub Actions Windows checks run without real accounts. The workflow has repository-read permissions only; it does not push tags or publish releases. Observe the first hosted run separately: a local pass does not establish the remote result.
 
+For a future release containing 0.7.0 logging, check that both documentation languages point to **Settings → General → Query logs** and place **Apply query settings** to the right of the random-offset input on Usage. Use the isolated UI flow to verify the switch, clear confirmation, and saving interval/offset together. Do not rewrite the historical public 0.6.0 notes as though that release included logging.
+
 ## Release attachments
 
 - `ViewQuotaWithPet-0.6.0.exe`: Windows x64 portable app, including applicable licenses and the extension directory. Rename electron-builder's default filename containing spaces to this name before upload, avoiding mismatches when GitHub replaces spaces.

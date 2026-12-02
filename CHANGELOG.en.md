@@ -2,6 +2,18 @@
 
 [简体中文](CHANGELOG.md) | **English**
 
+## Unreleased — 0.7.0 / Gemini browser extension 0.1.5
+
+- Add local query logs, enabled by default, recording actual query starts and success/failure/cancellation. General settings provide a switch, open-folder action, and confirmed clearing.
+- Adjust settings layout: query logs are grouped under General; the Usage page's **Apply query settings** button shares the random-offset input row and aligns to the right.
+- Append daily JSONL files, retaining 7 days, at most 1 MiB per file and 10 files. Serialized writes, a bounded queue, and write failures do not block querying.
+- Extension 0.1.5 supplies fixed-field stages, HTTP status and structure summaries for logs, without accounts, quota values, full responses, credentials or pairing secrets.
+
+- Fix quota parsing after Gemini moved usage info to `viewer.if_can_see_usage_limits.rpcs.getUsageInfo`, while retaining the old direct path.
+- Explicitly send `includeUsageLimits: true`, without changing query frequency, authentication suspension, pairing, or browser permissions.
+- Update the extension independently with published app 0.6.0. Reload it in the browser extension manager; restarting only the desktop app does not update the loaded extension.
+- Full logging requires app 0.7.0. Older apps can continue using the extension's quota parser.
+
 ## v0.6.0 — First public release
 
 - Monitor Codex, AGY, and Gemini Web quotas, with five-hour and weekly periods displayed side by side.

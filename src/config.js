@@ -34,6 +34,7 @@ function createConfig(directory) {
     openAtLogin: false,
     ...value,
     locale: localeOptions.includes(value.locale) ? value.locale : "system",
+    queryLogging: value.queryLogging !== false,
     usageQuery: normalized,
     pet: normalizePet(value.pet),
     quotaDisplay: normalizeDisplay(value.quotaDisplay),

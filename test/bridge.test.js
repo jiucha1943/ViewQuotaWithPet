@@ -183,6 +183,7 @@ test("usage discovery failure reaches Failed without auth pause; real 401 pauses
   let mode = "missing",
     at = Date.now(),
     queries = 0;
+  const queryLogs = [];
   const readUsage = createUsageReader({
     fetchImpl: async (url) => {
       if (mode === "auth") return new Response("", { status: 401 });
@@ -255,6 +256,7 @@ test("usage discovery failure reaches Failed without auth pause; real 401 pauses
     {
       now: () => at,
       policy: { intervalMinutes: 0, providers: { geminiWeb: true } },
+      log: (entry) => queryLogs.push(entry),
     },
   );
   const player = new PetPlayer(
@@ -278,11 +280,14 @@ test("usage discovery failure reaches Failed without auth pause; real 401 pauses
   assert.equal(monitor.snapshot().providers[0].failureKind, "parse");
   assert.equal(monitor.snapshot().providers[0].paused, null);
   assert.equal(player.snapshot().name, "Failed");
+  assert.equal(queryLogs.at(-1).diagnostics.stage, "usage-page");
+  assert.equal(queryLogs.at(-1).diagnostics.httpStatus, 200);
   mode = "success";
   at += 60000;
   await monitor.refresh();
   assert.equal(monitor.snapshot().providers[0].error, null);
   assert.equal(player.snapshot().name, "Idle");
+  assert.equal(queryLogs.at(-1).diagnostics.format, "legacy");
   mode = "auth";
   at += 60000;
   await monitor.refresh();

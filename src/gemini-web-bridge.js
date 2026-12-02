@@ -8,6 +8,7 @@ const {
 } = require("node:crypto");
 const { QueryError } = require("./usage-policy");
 const { t } = require("./i18n");
+const { diagnosticSummary } = require("./query-diagnostics");
 
 const PORT = 47616;
 const digest = (value) => createHash("sha256").update(value).digest("hex");
@@ -71,6 +72,7 @@ function normalizeReport(body) {
   });
   return {
     gauges,
+    diagnostics: diagnosticSummary(body.diagnostics),
     plan:
       new Map([
         ["TIER1", "Google AI Pro"],
@@ -330,7 +332,12 @@ class GeminiWebBridge extends EventEmitter {
       const retryAfterMs = Number.isFinite(data.retryAfterMs)
         ? Math.min(86400000, Math.max(0, data.retryAfterMs))
         : 0;
-      this.cancel(new QueryError(kind, null, { retryAfterMs }));
+      this.cancel(
+        new QueryError(kind, null, {
+          retryAfterMs,
+          diagnostics: data.diagnostics,
+        }),
+      );
     } else {
       try {
         normalizeReport(data); // Validate the untrusted report at the bridge boundary.
@@ -343,7 +350,11 @@ class GeminiWebBridge extends EventEmitter {
         this.clearJob();
         resolve({ report: data, source });
       } catch {
-        this.cancel(new QueryError("parse"));
+        this.cancel(
+          new QueryError("parse", null, {
+            diagnostics: { stage: "bridge-report", reason: "invalid-report" },
+          }),
+        );
       }
     }
     this.reply(res, 204);
@@ -376,14 +387,23 @@ class GeminiWebBridge extends EventEmitter {
     signal?.throwIfAborted();
     await this.start();
     if (!this.pair)
-      throw new QueryError("unavailable", t("geminiWeb.unpaired"));
+      throw new QueryError("unavailable", t("geminiWeb.unpaired"), {
+        diagnostics: { stage: "bridge-state", reason: "unpaired" },
+      });
     if (!this.poll && this.now() - this.lastSeen > 25000)
-      throw new QueryError("unavailable", t("geminiWeb.offline"));
+      throw new QueryError("unavailable", t("geminiWeb.offline"), {
+        diagnostics: { stage: "bridge-state", reason: "offline" },
+      });
     if (this.pending) throw new QueryError("unavailable");
     return new Promise((resolve, reject) => {
       const abort = () => this.cancel(new QueryError("aborted"));
       const timer = setTimeout(
-        () => this.cancel(new QueryError("network")),
+        () =>
+          this.cancel(
+            new QueryError("network", null, {
+              diagnostics: { stage: "bridge-state", reason: "timeout" },
+            }),
+          ),
         this.queryMs,
       );
       timer.unref?.();

@@ -150,6 +150,12 @@ label span {
   flex-wrap: wrap;
   margin: 12px 0;
 }
+#query-jitter-row {
+  align-items: center;
+}
+#save-query-schedule {
+  margin-left: auto;
+}
 .window {
   border-top: 1px solid var(--line);
   padding: 14px 0 4px;

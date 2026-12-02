@@ -26,6 +26,7 @@ const { GeminiWebBridge } = require("./gemini-web-bridge"),
 const { PetHost } = require("./pets/host"),
   { validatePet } = require("./pets/config");
 const { validateDisplay, modes: displayModes } = require("./quota-display");
+const { QueryLog } = require("./query-log");
 app.setName("ViewQuotaWithPet");
 app.setAppUserModelId("app.viewquotawithpet.desktop");
 if (process.env.VIEWQUOTA_HOME)
@@ -44,6 +45,7 @@ let settingsWindow,
   config,
   registry,
   pets,
+  queryLog,
   nativeStatus = "starting",
   quitReady = false,
   quitting = false;
@@ -73,7 +75,8 @@ app.on("before-quit", (event) => {
   quitting = true;
   taskbar?.dispose();
   pets?.dispose();
-  Promise.resolve(runtime?.dispose()).finally(() => {
+  Promise.resolve(runtime?.dispose()).finally(async () => {
+    await queryLog?.flush();
     tray?.destroy();
     quitReady = true;
     app.quit();
@@ -87,6 +90,7 @@ function snapshot() {
     bridge: bridge.snapshot(),
     i18n: languageSnapshot(),
     version: app.getVersion(),
+    queryLog: queryLog?.snapshot(),
     nativeStatus,
     pets: pets?.packages.list() || [],
   };
@@ -260,13 +264,21 @@ function refreshTray() {
 async function start() {
   config = createConfig(app.getPath("userData"));
   setLocale(config.read().locale, app.getLocale());
+  queryLog = new QueryLog(app.getPath("userData"), {
+    enabled: config.read().queryLogging,
+    onChange: () => {
+      if (runtime) publish();
+    },
+  });
   bridge = new GeminiWebBridge({
     ...(smoke ? { port: 0 } : {}),
     loadPair: () => config.loadPair(),
     savePair: (value) => config.savePair(value),
   });
   registry = createBuiltins({ bridge });
-  runtime = createRuntime(registry, config);
+  runtime = createRuntime(registry, config, {
+    log: (entry) => queryLog.record(entry),
+  });
   pets = new PetHost({
     directory: app.getPath("userData"),
     config,
@@ -287,9 +299,13 @@ async function start() {
         event.sender === win.webContents &&
         event.senderFrame === win.webContents.mainFrame,
     );
-  const handle = (channel, fn) =>
+  const handle = (channel, fn, settingsOnly = false) =>
     ipcMain.handle(channel, async (event, ...args) => {
-      if (!trusted(event)) throw Error("Invalid sender");
+      if (
+        !trusted(event) ||
+        (settingsOnly && event.sender !== settingsWindow?.webContents)
+      )
+        throw Error("Invalid sender");
       return fn(...args);
     });
   handle("app:get", () => snapshot());
@@ -307,13 +323,14 @@ async function start() {
             "usageQuery",
             "pet",
             "quotaDisplay",
+            "queryLogging",
           ].includes(key),
       )
     )
       throw Error(t("common.invalid"));
     if (patch.locale !== undefined && !localeOptions.includes(patch.locale))
       throw Error(t("common.invalid"));
-    for (const key of ["openAtLogin", "taskbarUsageVisible"])
+    for (const key of ["openAtLogin", "taskbarUsageVisible", "queryLogging"])
       if (patch[key] !== undefined && typeof patch[key] !== "boolean")
         throw Error(t("common.invalid"));
     if (patch.usageQuery !== undefined)
@@ -343,6 +360,8 @@ async function start() {
         });
     }
     config.save(patch);
+    if (patch.queryLogging !== undefined)
+      queryLog.setEnabled(patch.queryLogging);
     // Apply the selected language at the next start so cached provider messages,
     // native hints and all windows use one consistent language for this run.
     if (patch.usageQuery) runtime.monitor.configure(patch.usageQuery);
@@ -397,6 +416,39 @@ async function start() {
     pets.remove(id);
     return snapshot();
   });
+  handle(
+    "app:logs-open",
+    async () => {
+      try {
+        await queryLog.enqueue(() => queryLog.ensureDirectory());
+        if (await shell.openPath(queryLog.directory)) throw Error("open");
+      } catch {
+        throw Error("logs.failed");
+      }
+    },
+    true,
+  );
+  handle(
+    "app:logs-clear",
+    async () => {
+      const result = await dialog.showMessageBox(settingsWindow, {
+        type: "question",
+        title: t("logs.title"),
+        message: t("logs.confirm"),
+        buttons: [t("logs.cancel"), t("logs.clear")],
+        cancelId: 0,
+        defaultId: 0,
+      });
+      if (result.response !== 1) return false;
+      try {
+        await queryLog.clear();
+        return true;
+      } catch {
+        throw Error("logs.failed");
+      }
+    },
+    true,
+  );
   handle("app:extension", async () => {
     const dir = app.isPackaged
       ? path.join(process.resourcesPath, "gemini-web-extension")
@@ -474,6 +526,7 @@ async function start() {
       registry,
       runtime,
       bridge,
+      queryLog,
       pets,
       getWindows: () => ({ settingsWindow, popup, petWindow: pets.window }),
     });

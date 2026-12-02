@@ -34,6 +34,17 @@ const payload = () =>
       },
     },
   ]);
+
+const wrappedPayload = () => {
+  const packets = JSON.parse(payload().slice(payload().indexOf("[")));
+  const viewer = packets[0].data.viewer;
+  viewer.if_can_see_usage_limits = { rpcs: viewer.rpcs };
+  // The new page can retain non-quota settings at the old location.
+  viewer.rpcs = {
+    getUsageInfo: { advancedSettings: { privateField: "private-settings" } },
+  };
+  return ")]}'\n" + JSON.stringify(packets);
+};
 test("web parser keeps only quota fields, discriminates pool IDs and rejects missing, duplicate and invalid data", async () => {
   const { parseUsageResponse, findLoadingBundle, findQueryId } = await import(
     "../browser-extension/gemini-web/gemini.mjs"
@@ -62,6 +73,59 @@ test("web parser keeps only quota fields, discriminates pool IDs and rejects mis
       (e) => e.kind === "parse",
     );
 });
+test("web parser reads gated usage info and prefers it over legacy settings or stale quota data", async () => {
+  const { parseUsageResponse } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  const expected = parseUsageResponse(payload());
+  const gated = parseUsageResponse(wrappedPayload());
+  assert.deepEqual(gated.pools, expected.pools);
+  assert.equal(gated.tier, expected.tier);
+  assert.equal(gated.diagnostics.format, "gated");
+  assert.equal(expected.diagnostics.format, "legacy");
+  assert.ok(
+    !JSON.stringify(parseUsageResponse(wrappedPayload())).includes("private"),
+  );
+  const packets = JSON.parse(
+    wrappedPayload().slice(wrappedPayload().indexOf("[")),
+  );
+  packets[0].data.viewer.rpcs.getUsageInfo = {
+    pools: [
+      { poolType: "GXU_FIVE_HOURLY", percentageUsed: 0.99 },
+      { poolType: "GXU_WEEKLY", percentageUsed: 0.99 },
+    ],
+  };
+  assert.deepEqual(parseUsageResponse(JSON.stringify(packets)), gated);
+});
+
+test("gated quota data retains strict pool, percentage and reset validation without scanning unrelated objects", async () => {
+  const { parseUsageResponse } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  for (const text of [
+    wrappedPayload().replace('"percentageUsed":0.23', '"percentageUsed":1.01'),
+    wrappedPayload().replace('"percentageUsed":0.23', '"percentageUsed":-0.01'),
+    wrappedPayload().replace(
+      '"percentageUsed":0.23',
+      '"percentageUsed":"0.23"',
+    ),
+    wrappedPayload().replace('"percentageUsed":0.23', '"percentageUsed":null'),
+    wrappedPayload().replace("GXU_WEEKLY", "NEW_WEEK"),
+    wrappedPayload().replace("GXU_WEEKLY", "GXU_FIVE_HOURLY"),
+    wrappedPayload().replace("2026-12-01T00:00:00Z", "not-a-reset-time"),
+    wrappedPayload().replace(
+      "if_can_see_usage_limits",
+      "unknown_usage_container",
+    ),
+    JSON.stringify([{ errors: [{ message: "Missing includeUsageLimits" }] }]),
+  ]) {
+    assert.throws(
+      () => parseUsageResponse(text),
+      (e) => e.kind === "parse",
+    );
+  }
+});
+
 test("usage discovery accepts Surface and Loading references but excludes locale bundles and ambiguous versions", async () => {
   const { findLoadingBundle } = await import(
     "../browser-extension/gemini-web/gemini.mjs"
@@ -105,7 +169,12 @@ test("reader discovers the query from usage Surface even when app has no usage a
         );
       if (url.endsWith("/UsagePageSurface-current.js"))
         return new Response("id:`2/fixture`,metadata:{},name:`UsagePageQuery`");
-      return new Response(payload());
+      assert.equal(
+        JSON.parse(new URL(url).searchParams.get("variables"))
+          .includeUsageLimits,
+        true,
+      );
+      return new Response(wrappedPayload());
     },
   });
   const report = await read({ signal: new AbortController().signal });
@@ -157,6 +226,50 @@ test("missing assets and hidden redirects do not claim expired login; actual aut
       (e) => e.kind === kind,
     );
     assert.equal(calls, 1);
+  }
+});
+
+test("reader diagnostics distinguish discovery and HTTP-200 schema failures without exporting remote text", async () => {
+  const { createUsageReader } = await import(
+    "../browser-extension/gemini-web/gemini.mjs"
+  );
+  for (const [mode, stage, reason] of [
+    ["page", "usage-page", "missing-bundle"],
+    ["bundle", "query-bundle", "missing-query-id"],
+    ["json", "response-json", "invalid-json"],
+    ["schema", "usage-info", "missing-usage-info"],
+  ]) {
+    const read = createUsageReader({
+      fetchImpl: async (url) => {
+        if (url.endsWith("/usage"))
+          return new Response(
+            mode === "page" ? "SECRET" : '"UsagePageSurface-fixture.js"',
+          );
+        if (url.endsWith(".js"))
+          return new Response(
+            mode === "bundle"
+              ? "SECRET"
+              : "id:`2/fixture`,metadata:{},name:`UsagePageQuery`",
+          );
+        return new Response(
+          mode === "json"
+            ? "SECRET"
+            : JSON.stringify([
+                { errors: [{ message: "SECRET" }], data: { viewer: {} } },
+              ]),
+        );
+      },
+    });
+    await assert.rejects(
+      read({ signal: new AbortController().signal }),
+      (error) => {
+        assert.equal(error.diagnostics.stage, stage);
+        assert.equal(error.diagnostics.reason, reason);
+        assert.equal(error.diagnostics.httpStatus, 200);
+        assert.ok(!JSON.stringify(error.diagnostics).includes("SECRET"));
+        return error.kind === "parse";
+      },
+    );
   }
 });
 

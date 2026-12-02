@@ -60,6 +60,8 @@ Browser-extension resources live under `browser-extension/gemini-web/_locales` a
 
 ## Validation requirements
 
+From 0.7.0, shared scheduling logs actual query starts, outcomes and duration. Adapters may provide `diagnostics` in parsed results or in `QueryError` options, filtered by `src/query-diagnostics.js`. Only allowlisted `stage`/`reason`/`format`, HTTP status, counts and field-presence flags are supported. Do not supply raw error text, responses, URLs, accounts or credentials. Without metadata, queries are still logged, with failures distinguished as `adapter-query` or `adapter-parse`.
+
 Supply raw-response fixtures and pure-parser tests for missing/duplicate fields, invalid values, unknown structures, and cancellation. Use simulated accounts to check identity changes and source failure; do not relabel another account's old data as fresh data for a new account. `core.test.js` demonstrates dynamic display for four simulated providers with 1/2/3/4 periods. `native-protocol.test.js` verifies the real UTF-8 pipe and recovery after malformed messages.
 
 Period definitions may also set `pauseWhenFull:boolean`, defaulting to `false`. When true, exact raw 100% or a local fixed-period expiry displays a full period without estimating an absolute reset time. Then `countdownPaused` is `true`, `resetAt` is `null`, and details should explain the awaiting-use state. Do not decide from rounded integer percentages. Timing policy belongs in adapter metadata, not provider-name branches in generic UI code.

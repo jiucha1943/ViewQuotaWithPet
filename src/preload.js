@@ -6,6 +6,14 @@ contextBridge.exposeInMainWorld("quotaApp", {
   reconnect: (id) => ipcRenderer.invoke("app:reconnect", id),
   pair: () => ipcRenderer.invoke("app:pair"),
   openExtension: () => ipcRenderer.invoke("app:extension"),
+  openLogs: () =>
+    ipcRenderer.invoke("app:logs-open").catch(() => {
+      throw Error("logs.failed");
+    }),
+  clearLogs: () =>
+    ipcRenderer.invoke("app:logs-clear").catch(() => {
+      throw Error("logs.failed");
+    }),
   openSettings: () => ipcRenderer.send("app:settings"),
   close: () => ipcRenderer.send("app:close"),
   petPreview: (id) => ipcRenderer.invoke("app:pet-preview", id),
