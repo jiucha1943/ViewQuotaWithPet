@@ -15,7 +15,7 @@ GitHub Actions 的 Windows checks 执行无真实账号的测试；工作流只�
 
 ## Release 附件
 
-- `ViewQuotaWithPet 0.6.0.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。
+- `ViewQuotaWithPet-0.6.0.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。electron-builder 默认生成的含空格文件名在上传前统一改为此名称，避免 GitHub 自动替换空格后与校验清单不一致。
 - `ViewQuotaWithPet-Gemini-Bridge-0.1.3.zip`：独立扩展 ZIP，根目录含 manifest.json、许可证和第三方声明；用户应解压到固定目录加载。
 - `SHA256SUMS.txt`：上述附件的 SHA-256 校验值，在最终打包后生成。
 
@@ -24,7 +24,7 @@ EXE 和 ZIP 放在 GitHub Releases，不加入源码提交；GitHub 会为标签
 校验示例：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet 0.6.0.exe'
+Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.6.0.exe'
 ```
 
 ## 提交与远程发布
@@ -52,3 +52,7 @@ Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet 0.6.0.exe'
 两份发布附件的 SHA-256 再次核对通过。独立扩展 ZIP 含 10 个与源码逐字节一致的扩展文件，以及 LICENSE、THIRD_PARTY_NOTICES.md、README.txt；manifest.json 位于 ZIP 根目录，版本为 0.1.3。所有文件 CRC 检查通过，无重复或越界路径。独立报告保存在发布产物目录的 extension-validation.json。
 
 本记录与首发整理保存在单独的本地提交，使用 v0.6.0 标签标记；实际提交标识以 Git 为准。GitHub 目标仓库尚待作者提供，本记录不表示已经推送或公开发布。CI 的托管运行结果与发布后下载复核仍需在远程发布阶段完成。
+
+## GitHub 首次运行修正
+
+目标仓库为 jiucha1943/ViewQuotaWithPet。首次远程检查中，依赖安装、单元测试和原生检查通过；烟雾测试发现 Windows 检出自动转换 SOURCES.txt 换行，导致来源哈希不一致。通过 .gitattributes 将内置素材目录标记为 -text，固定检出字节；图片、应用代码、许可内容和已构建 EXE 字节均不改变。发布附件名称统一使用连字符，校验清单与实际上传名称一致。首次 Release 在复核阶段保持草稿，候选标签在正式发布前更新到包含此修正的提交。

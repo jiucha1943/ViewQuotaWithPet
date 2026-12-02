@@ -1,0 +1,2 @@
+# Preserve exact bytes for assets covered by provenance checksums.
+src/assets/pets/builtin/** -text

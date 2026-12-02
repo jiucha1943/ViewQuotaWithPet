@@ -21,7 +21,7 @@
 
 ## 下载与运行
 
-公开发布后，在本仓库的 **Releases** 页面下载 `ViewQuotaWithPet 0.6.0.exe`，双击运行；无需安装 Node.js。应用常驻系统托盘，关闭设置窗口不会退出程序，请通过托盘菜单“完全退出”结束运行。
+在本仓库的 [Releases](https://github.com/jiucha1943/ViewQuotaWithPet/releases) 页面下载 `ViewQuotaWithPet-0.6.0.exe`，双击运行；无需安装 Node.js。应用常驻系统托盘，关闭设置窗口不会退出程序，请通过托盘菜单“完全退出”结束运行。
 
 任务栏或浮动组件：**左键查询，右键查看详情**。默认仅开启 Codex；AGY 和 Gemini 网页端需在“设置 → 用量”开启。自动间隔默认 0，不定时查询；启动查询是独立开关。详情页打开和本地倒计时更新不会产生额外额度请求。
 
