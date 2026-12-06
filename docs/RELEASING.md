@@ -2,11 +2,11 @@
 
 **简体中文** | [English](en/RELEASING.md)
 
-当前应用版本为 0.7.0，浏览器扩展为 0.1.5，分别维护版本号；首个公开版本为 v0.6.0。资源包生成 skill 暂不随发行版分发。
+当前应用版本为 0.7.2，浏览器扩展为 0.1.5，分别维护版本号；首个公开版本为 v0.6.0。资源包生成 skill 暂不随发行版分发。
 
 ## 当前发布状态
 
-最新版本为 [v0.7.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.7.0)，发布日期为 2026-12-02。发布包含最新设置布局的便携 EXE、独立扩展 0.1.5 ZIP 和 SHA256SUMS.txt。功能代码基线 `05a94d21ea2e09edd797840b50eb7cf357aa3ab7` 已通过 [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/runs/46877725330)；后续发布整理只更新文档，安装包与发布源码中的应用文件、扩展文件逐字节核对。
+最新版本为 [v0.7.2](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.7.2)，发布日期为 2026-12-06。发布包含角色窗口恢复与便携版开机启动修复的 EXE、独立扩展 0.1.5 ZIP 和 SHA256SUMS.txt。扩展复用 v0.7.0 的原始 ZIP，字节不变，不移动旧标签或替换旧附件。应用完成 121 项自动回归、最终便携包中文 31 项和英韩各 4 项检查；75 个应用文件、10 个扩展文件与发布源码逐字节核对。正式发布前须确认目标提交的 [Windows checks](https://github.com/jiucha1943/ViewQuotaWithPet/actions/workflows/ci.yml) 成功。
 
 首个公开版本 [v0.6.0](https://github.com/jiucha1943/ViewQuotaWithPet/releases/tag/v0.6.0) 已于 2026-12-02 发布到 jiucha1943/ViewQuotaWithPet。下方“收尾记录”“续接复核”和“首次运行修正”按发生顺序保留历史状态，其中“尚未推送”“尚待提供仓库”等描述只适用于相应记录时点，不表示当前仍未发布。
 
@@ -29,16 +29,16 @@ GitHub Actions 的 Windows checks 执行无真实账号的测试；工作流只�
 
 ## Release 附件
 
-- `ViewQuotaWithPet-0.7.0.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。electron-builder 默认生成的含空格文件名在上传前统一改为此名称，避免 GitHub 自动替换空格后与校验清单不一致。
+- `ViewQuotaWithPet-0.7.2.exe`：Windows x64 便携程序，随包包含适用许可和扩展目录。electron-builder 默认生成的含空格文件名在上传前统一改为此名称，避免 GitHub 自动替换空格后与校验清单不一致。
 - `ViewQuotaWithPet-Gemini-Bridge-0.1.5.zip`：独立扩展 ZIP，根目录含 manifest.json、许可证和第三方声明；用户应解压到固定目录加载。
 - `SHA256SUMS.txt`：上述附件的 SHA-256 校验值，在最终打包后生成。
 
-EXE 和 ZIP 放在 GitHub Releases，不加入源码提交；GitHub 会为标签生成源码下载包。当前发布说明见 [v0.7.0](releases/v0.7.0.md)，英文版位于对应语言目录。验证数量以最终报告为准。
+EXE 和 ZIP 放在 GitHub Releases，不加入源码提交；GitHub 会为标签生成源码下载包。当前发布说明见 [v0.7.2](releases/v0.7.2.md)，英文版位于对应语言目录。验证数量以最终报告为准。
 
 校验示例：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.7.0.exe'
+Get-FileHash -Algorithm SHA256 '.\ViewQuotaWithPet-0.7.2.exe'
 ```
 
 ## 提交与远程发布

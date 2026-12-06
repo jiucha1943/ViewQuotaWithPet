@@ -41,7 +41,7 @@
   "settings.languageHelp": "语言更改保存后，请完全退出并重启应用。跟随系统支持中文、英文和韩文，其他语言回退英文。",
   "settings.languageSaved": "语言设置已保存，请完全退出并重启应用以生效。",
   "settings.startup": "开机启动",
-  "settings.startupHelp": "登录 Windows 后启动；仅在 Windows 正式应用中生效。",
+  "settings.startupHelp": "登录 Windows 后启动；仅支持 Windows 正式应用。便携版请固定 EXE 的位置，移动或改名后需重新开启。",
   "settings.saved": "已保存",
   "settings.saveFailed": "保存失败，请重试。",
   "settings.startupFailed": "无法更改开机启动设置。",

@@ -41,7 +41,7 @@
   "settings.languageHelp": "언어 변경을 저장한 뒤 앱을 완전히 종료하고 다시 시작해 주세요. 시스템 언어는 중국어, 영어, 한국어를 지원하며, 그 외 언어는 영어로 표시합니다.",
   "settings.languageSaved": "언어 설정을 저장했습니다. 적용하려면 앱을 완전히 종료하고 다시 시작해 주세요.",
   "settings.startup": "로그인 시 자동 실행",
-  "settings.startupHelp": "Windows 로그인 시 실행합니다. 패키징된 Windows 앱에서만 적용됩니다.",
+  "settings.startupHelp": "Windows 로그인 시 실행합니다. 패키징된 Windows 앱에서만 지원됩니다. 포터블 EXE의 위치를 고정하고, 이동하거나 이름을 바꾼 후에는 다시 켜세요.",
   "settings.saved": "저장했습니다",
   "settings.saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
   "settings.startupFailed": "자동 실행 설정을 변경할 수 없습니다.",

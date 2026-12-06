@@ -93,7 +93,7 @@ async function run({
       require("electron").screen.getPrimaryDisplay().scaleFactor;
     if (process.env.VIEWQUOTA_SMOKE_SCALE)
       assert.equal(displayScale, Number(process.env.VIEWQUOTA_SMOKE_SCALE));
-    const petWin = getWindows().petWindow;
+    let petWin = getWindows().petWindow;
     await until(() => petWin.webContents.isLoading() === false);
     const painted = async (window) =>
       window.webContents.executeJavaScript(
@@ -333,6 +333,50 @@ async function run({
       return;
     }
     if (process.platform === "win32") {
+      const { createLoginItem, LOGIN_ITEM_NAME } = require("../src/login-item");
+      const testName = LOGIN_ITEM_NAME + ".smoke." + process.pid;
+      // Native round trip under a test-only registry name. Never change the real
+      // startup entry, even when testing the actual portable launcher.
+      const nativeApp = {
+        isPackaged: true,
+        getLoginItemSettings: (options) => ({
+          launchItems: app
+            .getLoginItemSettings(options)
+            .launchItems.filter((item) => item.name === testName)
+            .map((item) => ({ ...item, name: LOGIN_ITEM_NAME })),
+        }),
+        setLoginItemSettings: (options) =>
+          app.setLoginItemSettings({ ...options, name: testName }),
+      };
+      const login = createLoginItem({ app: nativeApp });
+      try {
+        assert.equal(login.set(true), true);
+        const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+        const entry = app
+          .getLoginItemSettings({
+            path: /\s/.test(target) ? `"${target}"` : target,
+            args: [],
+          })
+          .launchItems.find((item) => item.name === testName);
+        assert.ok(entry);
+        assert.equal(entry.path.toLowerCase(), target.toLowerCase());
+        assert.deepEqual(entry.args, []);
+        app.setLoginItemSettings({
+          name: testName,
+          path: target,
+          args: [],
+          openAtLogin: true,
+          enabled: false,
+        });
+        assert.equal(login.refresh(), false);
+        assert.equal(login.set(true), true);
+        assert.equal(login.set(false), false);
+      } finally {
+        app.setLoginItemSettings({ name: testName, openAtLogin: false });
+      }
+      checks.push(
+        "native login entry uses the launcher path, reflects system disabling, and removes the isolated test entry",
+      );
       const topmost = await require("./pet-topmost-smoke").run();
       fs.writeFileSync(
         path.join(output, "pet-topmost-report.json"),
@@ -1161,6 +1205,43 @@ async function run({
       skipped.push(
         "real Nappy Owl import/restart/delete: optional fixture ZIP unavailable",
       );
+    const { ipcMain } = require("electron");
+    const pointerListeners = ipcMain.listenerCount("pet:pointer");
+    const playerListeners = pets.player.listenerCount("change");
+    const selectedPet = config.read().pet.selectedId;
+    pets.apply({ ...config.read().pet, visible: true });
+    petWin.close();
+    assert.equal(petWin.isDestroyed(), false);
+    assert.equal(config.read().pet.visible, false);
+    assert.equal(petWin.isVisible(), false);
+    pets.apply({ ...config.read().pet, visible: true });
+    assert.equal(getWindows().petWindow, petWin);
+    assert.equal(pets.player.visible, true);
+    await until(() => painted(petWin));
+    const lostWindow = petWin;
+    lostWindow.destroy();
+    assert.equal(lostWindow.isDestroyed(), true);
+    assert.equal(getWindows().petWindow, null);
+    assert.doesNotThrow(() => pets.clamp());
+    assert.doesNotThrow(() => pets.savePosition());
+    pets.apply({ ...config.read().pet, visible: false });
+    assert.equal(getWindows().petWindow, null);
+    pets.apply({ ...config.read().pet, visible: true });
+    petWin = getWindows().petWindow;
+    assert.ok(petWin && petWin !== lostWindow && !petWin.isDestroyed());
+    await until(() => !petWin.webContents.isLoading());
+    await until(() => painted(petWin));
+    assert.equal(pets.player.resources.id, selectedPet);
+    assert.equal(ipcMain.listenerCount("pet:pointer"), pointerListeners);
+    assert.equal(pets.player.listenerCount("change"), playerListeners);
+    assert.equal(petWin.isFocusable(), false);
+    for (const visible of [false, true, false, true])
+      pets.apply({ ...config.read().pet, visible });
+    assert.equal(getWindows().petWindow, petWin);
+    assert.equal(pets.player.visible, true);
+    checks.push(
+      "closing the pet hides it; destroyed windows safely recreate on show without duplicate handlers or lost character settings",
+    );
     assert.deepEqual(errors, []);
     checks.push("no CSP or renderer errors observed");
     fs.writeFileSync(

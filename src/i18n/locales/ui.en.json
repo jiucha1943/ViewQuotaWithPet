@@ -41,7 +41,7 @@
   "settings.languageHelp": "After saving a language change, quit and restart the app. System default supports Chinese, English and Korean; other languages fall back to English.",
   "settings.languageSaved": "Language saved. Quit and restart the app to apply it.",
   "settings.startup": "Launch at sign-in",
-  "settings.startupHelp": "Start when you sign in to Windows. Available only in the packaged Windows app.",
+  "settings.startupHelp": "Start when you sign in to Windows. Packaged Windows apps only. Keep the portable EXE in a fixed location; enable again after moving or renaming it.",
   "settings.saved": "Saved",
   "settings.saveFailed": "Unable to save. Please try again.",
   "settings.startupFailed": "Unable to change the launch-at-sign-in setting.",

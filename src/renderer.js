@@ -132,15 +132,14 @@ function showView() {
       save({ taskbarUsageVisible: value }),
     );
     quotaVisible.id = "quota-component-visible";
+    const startup = checkbox(state.settings.openAtLogin, (value) =>
+      save({ openAtLogin: value }),
+    );
+    startup.id = "launch-at-sign-in";
+    startup.disabled = !state.startupAvailable;
     content.append(
       control(t("settings.language"), t("settings.languageHelp"), language),
-      control(
-        t("settings.startup"),
-        t("settings.startupHelp"),
-        checkbox(state.settings.openAtLogin, (value) =>
-          save({ openAtLogin: value }),
-        ),
-      ),
+      control(t("settings.startup"), t("settings.startupHelp"), startup),
       control(t("app.showBar"), null, quotaVisible),
       control(t("settings.quotaMode"), t("settings.quotaModeHelp"), quotaMode),
     );

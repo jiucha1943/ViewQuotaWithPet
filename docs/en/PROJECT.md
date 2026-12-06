@@ -2,7 +2,7 @@
 
 [简体中文](../PROJECT.md) | **English**
 
-Direction confirmed on 2026-11-28. Current functionality is aligned with 0.7.0 as of 2026-12-02. The version history below retains each stage's historical scope.
+Direction confirmed on 2026-11-28. Current functionality is aligned with 0.7.2 as of 2026-12-06. The version history below retains each stage's historical scope.
 
 ## Purpose
 
@@ -23,6 +23,8 @@ The current version queries Codex, AGY, and Gemini Web quotas; provides automati
 The author licenses built-in Moonstar images and animations under MIT. Other imported artwork retains its own license. See [third-party notices](../../THIRD_PARTY_NOTICES.en.md) for sources and authorization, the [usage guide](USAGE.md) for current behavior, and [validation records (Chinese)](../VALIDATION.md) for the checked scope.
 
 ## Constraints for implementation and future extension
+
+Version 0.7.2 fixes pet-window recovery after closing or unexpected destruction, and registers the outer portable EXE for launch at sign-in with system-state verification. Run the new EXE from a fixed location and enable startup once; register again after moving or renaming it. The browser extension remains 0.1.5, with quota queries and animation rules unchanged.
 
 Version 0.7.0 adds local query logs, enabled by default, and management controls in General. Gemini extension 0.1.5 supplies filtered stage diagnostics. Published 0.6.0 does not include logging; see the usage guide for retention, rotation and clearing.
 

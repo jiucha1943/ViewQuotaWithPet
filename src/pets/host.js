@@ -108,55 +108,15 @@ class PetHost {
       settings,
     );
     this.random = new RandomActions(this.player, settings);
-    const size = this.size(settings),
-      position = clampPosition(
-        settings.position,
-        size,
-        screen.getAllDisplays().map((d) => d.workArea),
-      );
-    this.window = new BrowserWindow({
-      title: t("app.name"),
-      ...size,
-      ...position,
-      show: false,
-      frame: false,
-      transparent: true,
-      hasShadow: false,
-      resizable: false,
-      minWidth: 1,
-      minHeight: 1,
-      thickFrame: false,
-      roundedCorners: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      focusable: false,
-      webPreferences: {
-        preload: path.join(__dirname, "preload.js"),
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        offscreen: smoke,
-        backgroundThrottling: !smoke,
-      },
-    });
-    this.topmost = new PetTopmost(this.window, {
-      enabled: () => !this.disposed && this.config.read().pet.visible,
-    });
-    this.place(position, true);
-    this.window.setMenuBarVisibility(false);
-    this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    this.window.webContents.on("will-navigate", (e) => e.preventDefault());
-    this.window.on("close", () => this.pointer.cancel());
-    this.window.once("ready-to-show", () => {
-      if (config.read().pet.visible && !smoke) this.window.showInactive();
-    });
     this.pointer = new PetPointer(this.player, {
       move: (dx, dy) => {
+        if (!this.windowAlive()) return;
         const [x, y] = this.window.getPosition();
         this.place({ x: x + dx, y: y + dy });
       },
       persist: () => this.savePosition(),
     });
+    this.createWindow();
     if (!smoke && process.platform === "win32")
       execFile(
         path.join(
@@ -183,7 +143,8 @@ class PetHost {
         },
       );
     this.trusted = (e) =>
-      !this.window.isDestroyed() &&
+      this.windowAlive() &&
+      !this.window.webContents.isDestroyed() &&
       e.sender === this.window.webContents &&
       e.senderFrame === this.window.webContents.mainFrame;
     ipcMain.handle("pet:get", (e) => {
@@ -216,8 +177,98 @@ class PetHost {
     };
     ipcMain.on("pet:pointer", this.onPointer);
     this.player.on("change", () => this.send());
-    this.window.loadFile(path.join(__dirname, "window.html"));
     this.player.request("Greeting", "event");
+  }
+  windowAlive() {
+    return Boolean(!this.disposed && this.window && !this.window.isDestroyed());
+  }
+  createWindow() {
+    if (this.disposed || this.windowAlive()) return;
+    const settings = this.config.read().pet,
+      size = this.size(settings),
+      position = clampPosition(
+        settings.position,
+        size,
+        screen.getAllDisplays().map((d) => d.workArea),
+      );
+    const win = new BrowserWindow({
+      title: t("app.name"),
+      ...size,
+      ...position,
+      show: false,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      minWidth: 1,
+      minHeight: 1,
+      thickFrame: false,
+      roundedCorners: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      focusable: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        offscreen: this.smoke,
+        backgroundThrottling: !this.smoke,
+      },
+    });
+    this.window = win;
+    this.readyWindow = null;
+    this.topmost?.dispose();
+    this.topmost = new PetTopmost(win, {
+      enabled: () => !this.disposed && this.config.read().pet.visible,
+    });
+    this.place(position, true);
+    win.setMenuBarVisibility(false);
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    win.on("show", () => {
+      if (!win.isDestroyed()) win.setSkipTaskbar(true);
+    });
+    win.on("close", (event) => {
+      if (this.disposed) return;
+      // Closing a pet is a visibility action, not application/window disposal.
+      event.preventDefault();
+      this.apply({ ...this.config.read().pet, visible: false });
+    });
+    win.on("closed", () => {
+      if (this.window !== win) return;
+      this.window = null;
+      this.readyWindow = null;
+      this.stopTracking();
+      this.pointer.cancel();
+      if (!this.disposed) this.player.setVisible(false);
+    });
+    win.once("ready-to-show", () => {
+      if (this.window !== win || !this.windowAlive()) return;
+      this.readyWindow = win;
+      this.showWindow();
+    });
+    void win.loadFile(path.join(__dirname, "window.html")).catch((error) => {
+      // Loading can be cancelled when quitting or when the native window closes.
+      // A later explicit show recreates a lost window through apply().
+      if (!this.disposed && this.window === win && !win.isDestroyed())
+        console.error(
+          "Unable to load desktop pet window:",
+          error.code || error.name,
+        );
+    });
+  }
+  showWindow() {
+    if (
+      !this.windowAlive() ||
+      this.readyWindow !== this.window ||
+      this.smoke ||
+      !this.config.read().pet.visible
+    )
+      return;
+    this.window.setSkipTaskbar(true);
+    this.window.showInactive();
+    this.window.setSkipTaskbar(true);
   }
   size(settings) {
     return {
@@ -226,23 +277,36 @@ class PetHost {
     };
   }
   place(position, resize = false) {
+    if (!this.windowAlive()) return false;
+    const win = this.window;
     // On fractional Windows DPI, setPosition() round-trips the current size
     // through DIP conversion and can grow it on every move. Always supply the
     // configured size; never use a previously rounded native width or height.
     const bounds = { ...position, ...this.size(this.config.read().pet) };
     // A non-resizable Windows window locks its minimum/maximum to its size.
     // Unlock while changing geometry so shrinking can cross the old minimum.
-    if (resize) this.window.setResizable(true);
+    if (resize) win.setResizable(true);
     try {
-      this.window.setBounds(bounds, false);
+      win.setBounds(bounds, false);
     } finally {
-      if (resize) this.window.setResizable(false);
+      if (!win.isDestroyed()) {
+        if (resize) {
+          win.setResizable(false);
+          // Reapply after native style changes from the resize unlock.
+          win.setSkipTaskbar(true);
+        }
+      }
     }
     if (resize) this.topmost.refresh();
   }
   startTracking() {
     this.stopTracking();
     this.track = setInterval(() => {
+      if (!this.windowAlive()) {
+        this.stopTracking();
+        this.pointer.cancel();
+        return;
+      }
       if (this.pointer.origin)
         this.pointer.motion(screen.getCursorScreenPoint());
     }, 16);
@@ -265,10 +329,11 @@ class PetHost {
     };
   }
   send(assets = false) {
-    if (!this.disposed && !this.window.isDestroyed())
+    if (this.windowAlive() && !this.window.webContents.isDestroyed())
       this.window.webContents.send("pet:update", this.payload(assets));
   }
   savePosition() {
+    if (!this.windowAlive()) return;
     this.clamp();
     const [x, y] = this.window.getPosition();
     this.config.save({
@@ -277,6 +342,7 @@ class PetHost {
     this.onChange();
   }
   clamp() {
+    if (!this.windowAlive()) return false;
     const bounds = this.window.getBounds(),
       size = this.size(this.config.read().pet),
       position = clampPosition(
@@ -287,6 +353,7 @@ class PetHost {
     this.place(position, true);
   }
   apply(settings) {
+    if (this.disposed) return;
     const pack = this.packages.load(settings.selectedId);
     this.stopTracking();
     this.pointer.cancel();
@@ -298,9 +365,10 @@ class PetHost {
     this.player.setVisible(settings.visible);
     this.random.configure(settings);
     this.events.configure(settings);
+    if (settings.visible && !this.windowAlive()) this.createWindow();
     this.clamp();
-    if (settings.visible && !this.smoke) this.window.showInactive();
-    else this.window.hide();
+    if (settings.visible) this.showWindow();
+    else if (this.windowAlive()) this.window.hide();
     this.onChange();
   }
   async import(file) {
@@ -316,16 +384,23 @@ class PetHost {
     this.onChange();
   }
   resume() {
+    if (this.disposed) return;
     this.pointer.cancel();
     this.stopTracking();
     if (this.player.active?.source === "random")
       this.player.cancel(this.player.active.token);
     this.random.schedule();
+    if (this.config.read().pet.visible && !this.windowAlive()) {
+      this.player.setVisible(true);
+      this.createWindow();
+    }
     this.clamp();
+    this.showWindow();
   }
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
-    this.topmost.dispose();
+    this.topmost?.dispose();
     this.stopTracking();
     this.pointer.cancel();
     this.random.dispose();
@@ -333,7 +408,9 @@ class PetHost {
     this.player.dispose();
     ipcMain.removeHandler("pet:get");
     ipcMain.removeListener("pet:pointer", this.onPointer);
-    if (!this.window.isDestroyed()) this.window.destroy();
+    const win = this.window;
+    this.window = null;
+    if (win && !win.isDestroyed()) win.destroy();
   }
 }
 module.exports = { PetHost, clampPosition, decodeImage, convertWebp };

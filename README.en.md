@@ -4,7 +4,7 @@
 
 Track remaining AI service quotas through a taskbar widget and a desktop pet, with animations that respond to quota changes.
 
-**Latest release: v0.7.0 · Windows x64 · Simplified Chinese / English / 한국어**
+**Latest release: v0.7.2 · Windows x64 · Simplified Chinese / English / 한국어**
 
 ## Features
 
@@ -34,7 +34,9 @@ Previews use simulated quotas and test identities, not real accounts or live quo
 
 ## Download and run
 
-Download `ViewQuotaWithPet-0.7.0.exe` from this repository's [Releases](https://github.com/jiucha1943/ViewQuotaWithPet/releases) and double-click it. Node.js is not required. The app stays in the system tray; closing Settings does not exit it. Use **Quit** in the tray menu to stop the app.
+Download `ViewQuotaWithPet-0.7.2.exe` from this repository's [Releases](https://github.com/jiucha1943/ViewQuotaWithPet/releases) and double-click it. Node.js is not required. The app stays in the system tray; closing Settings does not exit it. Use **Quit** in the tray menu to stop the app.
+
+Version 0.7.2 fixes pet-window recovery after closing and portable launch at sign-in. Keep the new EXE in a fixed location, then enable launch at sign-in once in **Settings → General** to replace the old temporary-path entry. See the [v0.7.2 release notes](docs/en/releases/v0.7.2.md).
 
 Taskbar or floating widget: **left-click to query; right-click for details**. Only Codex is enabled by default. Enable AGY or Gemini Web in **Settings → Usage**. The automatic interval defaults to 0, disabling scheduled queries; the startup-query switch is independent. Opening details and updating local countdowns do not send additional quota requests.
 

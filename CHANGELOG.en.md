@@ -2,6 +2,15 @@
 
 [简体中文](CHANGELOG.md) | **English**
 
+## v0.7.2 — 2026-12-06 / Gemini browser extension remains 0.1.5
+
+- Fix portable launch-at-sign-in registering a temporary extraction path. Register the outer portable EXE under the existing entry name and verify the saved system state.
+- Reflect the Windows startup entry for the current executable instead of a saved checkbox. Stale paths and Task Manager disabling show as off, without automatically overriding that choice. Disable the switch in source and smoke runs.
+
+- Fix the tray retaining a closed pet window and throwing “Object has been destroyed” on show. Normal close now hides the pet.
+- Recreate unexpectedly destroyed windows on show, preserving character, size and saved position without duplicate IPC or animation listeners.
+- Reapply skip-taskbar after pet resizing and showing; screen constraints, dragging and resume callbacks safely handle unavailable windows.
+
 ## v0.7.0 — 2026-12-02 / Gemini browser extension 0.1.5
 
 - Add local query logs, enabled by default, recording actual query starts and success/failure/cancellation. General settings provide a switch, open-folder action, and confirmed clearing.

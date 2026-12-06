@@ -27,6 +27,7 @@ const { PetHost } = require("./pets/host"),
   { validatePet } = require("./pets/config");
 const { validateDisplay, modes: displayModes } = require("./quota-display");
 const { QueryLog } = require("./query-log");
+const { createLoginItem } = require("./login-item");
 app.setName("ViewQuotaWithPet");
 app.setAppUserModelId("app.viewquotawithpet.desktop");
 if (process.env.VIEWQUOTA_HOME)
@@ -46,6 +47,7 @@ let settingsWindow,
   registry,
   pets,
   queryLog,
+  loginItem,
   nativeStatus = "starting",
   quitReady = false,
   quitting = false;
@@ -84,7 +86,8 @@ app.on("before-quit", (event) => {
 });
 function snapshot() {
   return {
-    settings: config.read(),
+    settings: { ...config.read(), openAtLogin: loginItem.read() },
+    startupAvailable: loginItem.available,
     definitions: registry.definitions(),
     monitor: runtime.monitor.snapshot(),
     bridge: bridge.snapshot(),
@@ -124,6 +127,7 @@ function makeWindow(options, mode) {
 }
 function openSettings(section = "usage") {
   if (!config) return;
+  refreshLoginItem();
   if (!settingsWindow || settingsWindow.isDestroyed()) {
     settingsWindow = makeWindow(
       { width: 950, height: 740, minWidth: 720, minHeight: 520 },
@@ -141,6 +145,7 @@ function openSettings(section = "usage") {
       settingsWindow = null;
     });
   } else {
+    settingsWindow.webContents.send("app:update", snapshot());
     void settingsWindow.webContents.executeJavaScript(
       "location.hash=" + JSON.stringify(section),
     );
@@ -148,6 +153,13 @@ function openSettings(section = "usage") {
       settingsWindow.show();
       settingsWindow.focus();
     }
+  }
+}
+function refreshLoginItem() {
+  try {
+    loginItem?.refresh();
+  } catch {
+    // An unavailable registry must not prevent startup or show a stale checkmark.
   }
 }
 function openPopup(anchor) {
@@ -264,6 +276,8 @@ function refreshTray() {
 async function start() {
   config = createConfig(app.getPath("userData"));
   setLocale(config.read().locale, app.getLocale());
+  loginItem = createLoginItem({ app, smoke });
+  refreshLoginItem();
   queryLog = new QueryLog(app.getPath("userData"), {
     enabled: config.read().queryLogging,
     onChange: () => {
@@ -308,7 +322,10 @@ async function start() {
         throw Error("Invalid sender");
       return fn(...args);
     });
-  handle("app:get", () => snapshot());
+  handle("app:get", () => {
+    refreshLoginItem();
+    return snapshot();
+  });
   handle("app:save", (patch) => {
     if (
       !patch ||
@@ -351,13 +368,11 @@ async function start() {
       }
     }
     if (patch.openAtLogin !== undefined) {
-      if (process.platform !== "win32")
+      try {
+        loginItem.set(patch.openAtLogin);
+      } catch {
         throw Error(t("settings.startupFailed"));
-      if (!smoke)
-        app.setLoginItemSettings({
-          openAtLogin: patch.openAtLogin,
-          args: app.isPackaged ? [] : [app.getAppPath()],
-        });
+      }
     }
     config.save(patch);
     if (patch.queryLogging !== undefined)
