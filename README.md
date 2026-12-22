@@ -99,6 +99,7 @@ npm run dist
 ## 文档
 
 - [使用说明](docs/USAGE.md)：连接前置、浏览器配对、配置与限制。
+- [查询失败与自调整调度](docs/QUERY_FAIL_BEHAVIOR.md)：失败退避、认证暂停、断联恢复与重启后的基线。
 - [动画行为](docs/ANIMATION_PLAN.md)：额度事件、交互和播放规则。
 - [创建动画资源包](docs/CREATING_PET_PACKAGES.md)与[资源包规格](docs/PET_PACKAGES.md)。
 - [扩展额度来源](docs/ADDING_PROVIDERS.md)与[本地化维护](docs/LOCALIZATION.md)。

@@ -99,6 +99,7 @@ UI text is maintained in `src/i18n/locales/`; the browser extension has its own 
 ## Documentation
 
 - [Usage guide](docs/en/USAGE.md): prerequisites, browser pairing, configuration, and limitations.
+- [Query failures and adaptive scheduling](docs/en/QUERY_FAIL_BEHAVIOR.md): backoff, authentication suspension, disconnection recovery, and baselines after restart.
 - [Animation behavior](docs/en/ANIMATION_PLAN.md): quota events, interaction, and playback rules.
 - [Creating pet packages](docs/en/CREATING_PET_PACKAGES.md) and [package specification](docs/en/PET_PACKAGES.md).
 - [Adding quota providers](docs/en/ADDING_PROVIDERS.md) and [localization maintenance](docs/en/LOCALIZATION.md).
