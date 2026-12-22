@@ -13,7 +13,7 @@ for (const provider of definitions)
       const before = display(input, window, {}, now),
         later = display(input, window, {}, now + 600000);
       assert.equal(before.status, "ready");
-      if (provider.id === "geminiWeb") {
+      if (provider.id !== "codex") {
         assert.notEqual(before.countdown, later.countdown);
         assert.ok(later.timePercent < before.timePercent);
       } else {
@@ -83,42 +83,41 @@ test("taskbar values freeze only declared providers while Gemini time keeps movi
   };
   const before = taskbarRows(snapshot, defs, now),
     after = taskbarRows(snapshot, defs, now + 600000);
-  assert.deepEqual(before.slice(0, 4), after.slice(0, 4));
-  assert.notDeepEqual(before.slice(4), after.slice(4));
+  assert.deepEqual(before.slice(0, 2), after.slice(0, 2));
+  assert.notDeepEqual(before.slice(2), after.slice(2));
 });
-function policy(intervalMinutes, jitterMinutes) {
+function policy(intervalMinutes, jitterPercent) {
   return {
     intervalMinutes,
-    jitterMinutes,
+    jitterPercent,
     queryOnStartup: true,
     providers: { codex: true, agy: false, geminiWeb: false },
   };
 }
-test("whole-minute intervals and custom jitter validate, including zero interval and equal bounds", () => {
-  for (const n of [0, 1, 7, 15, 31, 90])
-    for (const j of [0, n])
-      assert.equal(validatePolicy(policy(n, j)).jitterMinutes, j);
-  assert.equal(validatePolicy(policy(0, 90)).jitterMinutes, 90);
-  for (const [n, j] of [
-    [1, 2],
-    [7, 8],
-    [7, -1],
-    [7, 0.5],
-    [7, NaN],
-  ])
-    assert.throws(() => validatePolicy(policy(n, j)));
-  assert.equal(normalizePolicy({ intervalMinutes: 30 }).jitterMinutes, 5);
-  assert.equal(normalizePolicy({ intervalMinutes: 2 }).jitterMinutes, 2);
+test("percentage offsets validate independently of interval and migrate absolute offsets", () => {
+  for (const n of [0, 1, 7, 30])
+    for (const j of [0, 20, 99])
+      assert.equal(validatePolicy(policy(n, j)).jitterPercent, j);
+  for (const j of [-1, 100, 0.5, NaN])
+    assert.throws(() => validatePolicy(policy(30, j)));
   assert.equal(
-    normalizePolicy({ intervalMinutes: 2, jitterMinutes: 10 }).jitterMinutes,
-    2,
+    normalizePolicy({ intervalMinutes: 30, jitterMinutes: 5 }).jitterPercent,
+    17,
+  );
+  assert.equal(
+    normalizePolicy({ intervalMinutes: 0, jitterMinutes: 5 }).jitterPercent,
+    20,
+  );
+  assert.equal(
+    normalizePolicy({ intervalMinutes: 1, jitterMinutes: 5 }).jitterPercent,
+    99,
   );
 });
 function scheduler(interval, jitter, random) {
   const timers = new Map();
   let id = 0;
   const monitor = new UsageMonitor([{ id: "fixture", defaultEnabled: true }], {
-    policy: { intervalMinutes: interval, jitterMinutes: jitter },
+    policy: { intervalMinutes: interval, jitterPercent: jitter },
     now: () => now,
     random: () => random,
     setTimer: (fn, delay) => {
@@ -130,25 +129,24 @@ function scheduler(interval, jitter, random) {
   monitor.start();
   return { monitor, timers };
 }
-test("configured jitter changes actual schedule, zero is deterministic, equality never schedules a busy loop", () => {
+test("proportional offsets use whole seconds, do not compound, and respect cooldown", () => {
   for (const [sample, delay] of [
-    [0, 5 * 60000],
-    [0.5, 7 * 60000],
-    [1, 9 * 60000],
+    [0, 336000],
+    [0.5, 420000],
+    [1, 504000],
   ]) {
-    const h = scheduler(7, 2, sample);
-    assert.equal(h.monitor.snapshot().nextAt, now + delay);
+    const h = scheduler(7, 20, sample);
+    assert.equal(h.monitor.nextAt, now + delay);
+    assert.equal(h.monitor.snapshot().intervalMinutes, 7);
+    h.monitor.resume();
+    assert.equal(h.monitor.nextAt, now + delay);
+    assert.equal(h.timers.size, 1);
     h.monitor.stop();
   }
+  const h = scheduler(1, 99, 0);
+  assert.equal([...h.timers.values()][0].delay, 30000);
+  h.monitor.stop();
   const none = scheduler(7, 0, 0);
-  assert.equal(none.monitor.nextAt, now + 7 * 60000);
+  assert.equal(none.monitor.nextAt, now + 420000);
   none.monitor.stop();
-  const equal = scheduler(1, 1, 0);
-  assert.equal([...equal.timers.values()][0].delay, 30000);
-  equal.monitor.stop();
-  const changed = scheduler(7, 2, 0);
-  changed.monitor.configure({ ...changed.monitor.policy, jitterMinutes: 1 });
-  assert.equal(changed.monitor.nextAt, now + 6 * 60000);
-  assert.equal(changed.timers.size, 1);
-  changed.monitor.stop();
 });

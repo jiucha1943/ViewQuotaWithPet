@@ -54,7 +54,7 @@ test("configuration and pairing survive restart, tolerate malformed settings, ne
   config = createConfig(dir);
   assert.equal(config.read().usageQuery.queryOnStartup, false);
   assert.equal(config.read().usageQuery.intervalMinutes, 30);
-  assert.equal(config.read().usageQuery.jitterMinutes, 2);
+  assert.equal(config.read().usageQuery.jitterPercent, 7);
   assert.equal(config.read().usageQuery.providers.customVendor, false);
   assert.equal(config.loadPair().secretHash, "local-pairing-hash");
   for (const malformed of ["null", "[]", "bad json"]) {

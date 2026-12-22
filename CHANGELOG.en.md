@@ -2,6 +2,36 @@
 
 [简体中文](CHANGELOG.md) | **English**
 
+## Unreleased — 0.7.6
+
+- Add a global adaptive base interval: halve on consumption and multiply by 1.5 after complete unchanged automatic queries; initial editable bounds are 1–120 minutes.
+- Replace minute offsets with 0–99% proportional jitter, which may exceed adaptive base bounds; migrate legacy offsets using the fixed interval.
+- Add Off/Fixed/Adaptive modes, base bounds and current base interval on Usage while preserving cooldown, backoff, auth suspension and startup queries.
+- Restore the current adaptive base across restarts, keep raw quota baselines in memory, and update three UI languages, bilingual docs and scheduler regression coverage.
+- Follow the project rule: provide build commands without proactively generating portable builds.
+
+## Unreleased — 0.7.5
+
+- Simplify settings: move countdown switches below source query toggles on Usage; remove their help text and the Gemini extension-loading paragraph from Connections.
+
+- Add independent automatic-countdown switches below each provider toggle on Usage: off for Codex, on for AGY and Gemini Web by default. Changes immediately update taskbar and details without querying.
+- Preserve raw-percentage consumption detection and cover tiny consumption that still displays 100% through the actual parsers.
+- Separate the browser identity-verification disclaimer from the returned Gemini plan.
+- Export the unpacked bridge to a persistent app-data directory instead of opening portable extraction resources; document Developer mode and migration pairing.
+
+## Unreleased — 0.7.4
+
+- Fix automatic layout reverting to full when Start or Quick Settings coincides with temporarily unavailable boundary readings. Keep trusted bounds while taskbar geometry, DPI, and display settings remain unchanged.
+- Add the UI Automation StartButton fallback, avoiding the whole-taskbar fallback when the modern taskbar has no native Start child window.
+- Read search display settings to distinguish explicit hiding from read failures. Invalidate cached bounds on search-mode, geometry, DPI, or alignment changes. Include the boundary source in native status messages for diagnostics.
+- Cover 60 consecutive failed readings, recovery, explicit hiding, search icons, and context changes; update bilingual documentation and all three UI translations.
+
+## Unreleased — 0.7.3
+
+- Base automatic compact selection on half the distance from the search control's right edge to the system tray. Support full search boxes and icon-only search, falling back to Start's right edge when hidden or unrecognized.
+- Read search bounds in the background and reject stale, invisible, or invalid coordinates without blocking drawing or input. Manual modes, tray-side placement, and quota query rules are unchanged.
+- Update all three settings translations and Chinese/English usage guides, with boundary, fallback, and native layout regression checks.
+
 ## v0.7.2 — 2026-12-06 / Gemini browser extension remains 0.1.5
 
 - Fix portable launch-at-sign-in registering a temporary extraction path. Register the outer portable EXE under the existing entry name and verify the saved system state.

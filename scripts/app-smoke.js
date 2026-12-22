@@ -128,6 +128,7 @@ async function run({
         });
       runtime.monitor.configure({
         ...runtime.monitor.policy,
+        autoMode: "off",
         intervalMinutes: 0,
         queryOnStartup: false,
         providers: Object.fromEntries(
@@ -472,7 +473,7 @@ async function run({
     );
     checks.push("settings lists exactly three registered providers");
     await win.webContents.executeJavaScript(
-      'document.querySelector("#message").textContent="";document.querySelector("#query-interval").value="30";document.querySelector("#save-query-schedule").click()',
+      'document.querySelector("#message").textContent="";document.querySelector("#query-mode").value="fixed";document.querySelector("#query-mode").dispatchEvent(new Event("change"));document.querySelector("#query-interval").value="30";document.querySelector("#save-query-schedule").click()',
     );
     await until(() => config.read().usageQuery.intervalMinutes === 30);
     await until(() =>
@@ -487,7 +488,7 @@ async function run({
     await until(
       () =>
         config.read().usageQuery.intervalMinutes === 7 &&
-        config.read().usageQuery.jitterMinutes === 2,
+        config.read().usageQuery.jitterPercent === 2,
     );
     await until(() =>
       win.webContents.executeJavaScript(
@@ -496,15 +497,64 @@ async function run({
     );
     checks.push("whole-minute interval and custom jitter persist");
     await win.webContents.executeJavaScript(
-      'document.querySelector("#query-jitter").value="8";document.querySelector("#save-query-schedule").click()',
+      'document.querySelector("#query-jitter").value="100";document.querySelector("#save-query-schedule").click()',
     );
     await until(async () =>
       win.webContents.executeJavaScript(
         'document.querySelector("#message").textContent.includes("偏移")',
       ),
     );
-    assert.equal(config.read().usageQuery.jitterMinutes, 2);
-    checks.push("offset larger than active interval is rejected");
+    assert.equal(config.read().usageQuery.jitterPercent, 2);
+    checks.push("percentage offsets of 100 or more are rejected");
+
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-mode").value="adaptive";document.querySelector("#query-mode").dispatchEvent(new Event("change"));document.querySelector("#query-jitter").value="20";document.querySelector("#query-min-interval").value="1";document.querySelector("#query-max-interval").value="120";document.querySelector("#save-query-schedule").click()',
+    );
+    await until(() => config.read().usageQuery.autoMode === "adaptive");
+    assert.equal(runtime.monitor.snapshot().intervalMinutes, 1);
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'getComputedStyle(document.querySelector("#query-interval").parentElement).display',
+      ),
+      "none",
+    );
+    assert.notEqual(
+      await win.webContents.executeJavaScript(
+        'getComputedStyle(document.querySelector("#query-min-interval").parentElement).display',
+      ),
+      "none",
+    );
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'document.querySelector("#query-current-interval").textContent === t("usage.currentInterval", [1])',
+      ),
+      true,
+    );
+    fs.writeFileSync(
+      path.join(output, "usage-adaptive.png"),
+      (await capture(win)).toPNG(),
+    );
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-min-interval").value="121";document.querySelector("#save-query-schedule").click()',
+    );
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'document.querySelector("#message").textContent.includes("基础间隔")',
+      ),
+    );
+    assert.equal(config.read().usageQuery.minIntervalMinutes, 1);
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-mode").value="off";document.querySelector("#query-mode").dispatchEvent(new Event("change"));document.querySelector("#query-min-interval").value="1";document.querySelector("#save-query-schedule").click()',
+    );
+    await until(() => config.read().usageQuery.autoMode === "off");
+    assert.equal(runtime.monitor.nextAt, null);
+    await win.webContents.executeJavaScript(
+      'document.querySelector("#query-mode").value="fixed";document.querySelector("#query-mode").dispatchEvent(new Event("change"));document.querySelector("#save-query-schedule").click()',
+    );
+    await until(() => config.read().usageQuery.autoMode === "fixed");
+    checks.push(
+      "adaptive mode saves 1..120 bounds, displays current base, rejects reversed bounds and switches off without querying",
+    );
 
     config.save({
       usageQuery: {
@@ -652,6 +702,54 @@ async function run({
       (await capture(win)).toPNG(),
     );
     checks.push("connection and pairing controls render");
+    assert.equal(
+      await win.webContents.executeJavaScript(
+        'document.querySelectorAll("[id^=countdown-after-refresh-]").length',
+      ),
+      0,
+    );
+    await win.webContents.executeJavaScript('location.hash="usage"');
+    await until(() =>
+      win.webContents.executeJavaScript(
+        'document.querySelectorAll("[id^=countdown-after-refresh-]").length===3',
+      ),
+    );
+    const attemptsBeforeClockChange = snapshot().monitor.providers.map(
+      (r) => r.lastAttempt,
+    );
+    assert.deepEqual(
+      await win.webContents.executeJavaScript(
+        '["codex","agy","geminiWeb"].map(id=>document.querySelector("#countdown-after-refresh-"+id).checked)',
+      ),
+      [false, true, true],
+    );
+    for (const id of ["codex", "agy", "geminiWeb"]) {
+      const original = config.read().usageQuery.countdownAfterRefresh[id];
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#countdown-after-refresh-${id}').click()`,
+      );
+      await until(
+        () => config.read().usageQuery.countdownAfterRefresh[id] === !original,
+      );
+      assert.equal(
+        snapshot().monitor.providers.find((r) => r.id === id)
+          .countdownAfterRefresh,
+        !original,
+      );
+      await win.webContents.executeJavaScript(
+        `document.querySelector('#countdown-after-refresh-${id}').click()`,
+      );
+      await until(
+        () => config.read().usageQuery.countdownAfterRefresh[id] === original,
+      );
+    }
+    assert.deepEqual(
+      snapshot().monitor.providers.map((r) => r.lastAttempt),
+      attemptsBeforeClockChange,
+    );
+    checks.push(
+      "Usage countdown switches sit below provider toggles and save immediately without querying",
+    );
     openPopup();
     await until(() => getWindows().popup?.webContents.isLoading() === false);
     const popup = getWindows().popup;

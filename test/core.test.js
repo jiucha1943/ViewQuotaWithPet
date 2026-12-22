@@ -362,13 +362,13 @@ test("rate limiting honors Retry-After without spinning", async () => {
   h.monitor.stop();
 });
 for (const [random, delay] of [
-  [0, 1500000],
+  [0, 1440000],
   [0.5, 1800000],
-  [1, 2100000],
+  [1, 2160000],
 ])
   test("jitter " + random, () => {
     const h = harness({
-      policy: { intervalMinutes: 30 },
+      policy: { intervalMinutes: 30, jitterPercent: 20 },
       random: () => random,
     });
     assert.equal([...h.timers.values()][0].ms, delay);

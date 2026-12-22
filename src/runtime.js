@@ -9,6 +9,7 @@ function createRuntime(registry, config, { log = () => {} } = {}) {
     id: a.id,
     label: a.label,
     defaultEnabled: a.defaultEnabled,
+    windows: a.windows,
     enable: (value) => accounts.setEnabled(a.id, value),
     invalidate: () => accounts.invalidate(a.id),
     load: () => accounts.load(a.id),
@@ -18,6 +19,8 @@ function createRuntime(registry, config, { log = () => {} } = {}) {
     log,
     policy: settings.usageQuery,
     savedState: settings.usageQueryState,
+    savedAdaptive: settings.usageQueryAdaptiveState,
+    persistAdaptive: (value) => config.save({ usageQueryAdaptiveState: value }),
     persist: (value) => config.save({ usageQueryState: value }),
     abort: () => {
       for (const entry of accounts.pending.values()) entry.controller.abort();

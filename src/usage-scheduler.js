@@ -1,6 +1,7 @@
 const { EventEmitter } = require("node:events");
 const { t, getLocale } = require("./i18n");
 const { normalizePolicy, COOLDOWN_MS } = require("./usage-policy");
+const { AdaptiveQuery } = require("./adaptive-query");
 
 // The sole entry point for automatic, manual, reconnect and taskbar quota requests.
 class UsageMonitor extends EventEmitter {
@@ -9,6 +10,8 @@ class UsageMonitor extends EventEmitter {
     {
       policy,
       savedState = {},
+      savedAdaptive = {},
+      persistAdaptive = () => {},
       persist = () => {},
       abort = () => {},
       now = Date.now,
@@ -22,6 +25,7 @@ class UsageMonitor extends EventEmitter {
     Object.assign(this, {
       loaders,
       persist,
+      persistAdaptive,
       abort,
       now,
       random,
@@ -30,6 +34,19 @@ class UsageMonitor extends EventEmitter {
       log,
     });
     this.policy = normalizePolicy(policy, loaders);
+    this.adaptive = new AdaptiveQuery();
+    this.observationVersion = 0;
+    this.currentIntervalMinutes = Number.isSafeInteger(
+      savedAdaptive?.currentIntervalMinutes,
+    )
+      ? Math.max(
+          this.policy.minIntervalMinutes,
+          Math.min(
+            this.policy.maxIntervalMinutes,
+            savedAdaptive.currentIntervalMinutes,
+          ),
+        )
+      : this.policy.minIntervalMinutes;
     this.rows = new Map();
     this.pending = new Map();
     this.batch = null;
@@ -94,6 +111,7 @@ class UsageMonitor extends EventEmitter {
     return {
       providers: [...this.rows.values()].map((row) => ({
         ...row,
+        countdownAfterRefresh: this.policy.countdownAfterRefresh[row.id],
         lastAttempt: this.metadata.get(row.id)?.lastAttempt,
         cooldownUntil: Math.max(
           (this.metadata.get(row.id)?.lastAttempt ?? -Infinity) + COOLDOWN_MS,
@@ -101,11 +119,27 @@ class UsageMonitor extends EventEmitter {
         ),
       })),
       policy: this.policy,
-      intervalMinutes: this.policy.intervalMinutes,
-      intervalMs: this.policy.intervalMinutes * 60000,
+      intervalMinutes: this.baseInterval(),
+      intervalMs: this.baseInterval() * 60000,
       nextAt: this.nextAt,
       lastSuccessAt: this.lastSuccessAt,
     };
+  }
+  baseInterval() {
+    return this.policy.autoMode === "off"
+      ? 0
+      : this.policy.autoMode === "adaptive"
+        ? this.currentIntervalMinutes
+        : this.policy.intervalMinutes;
+  }
+  resetAdaptive() {
+    this.adaptive.reset();
+    this.observationVersion++;
+  }
+  saveAdaptive() {
+    this.persistAdaptive({
+      currentIntervalMinutes: this.currentIntervalMinutes,
+    });
   }
   publish() {
     this.emit("update", this.snapshot());
@@ -122,12 +156,27 @@ class UsageMonitor extends EventEmitter {
     const next = normalizePolicy(policy, this.loaders),
       previous = this.policy;
     this.policy = next;
-    let reschedule =
-      next.intervalMinutes !== previous.intervalMinutes ||
-      next.jitterMinutes !== previous.jitterMinutes;
+    let reschedule = [
+      "autoMode",
+      "intervalMinutes",
+      "jitterPercent",
+      "minIntervalMinutes",
+      "maxIntervalMinutes",
+    ].some((key) => next[key] !== previous[key]);
+    if (reschedule) {
+      if (next.autoMode !== previous.autoMode)
+        this.currentIntervalMinutes = next.minIntervalMinutes;
+      this.currentIntervalMinutes = Math.max(
+        next.minIntervalMinutes,
+        Math.min(next.maxIntervalMinutes, this.currentIntervalMinutes),
+      );
+      this.resetAdaptive();
+      this.saveAdaptive();
+    }
     for (const loader of this.loaders) {
       if (previous.providers[loader.id] === next.providers[loader.id]) continue;
       this.emit("observation-reset");
+      this.resetAdaptive();
       reschedule = true;
       this.epochs.set(loader.id, (this.epochs.get(loader.id) || 0) + 1);
       loader.enable?.(this.isEnabled(loader.id));
@@ -140,6 +189,7 @@ class UsageMonitor extends EventEmitter {
     const loader = this.loaders.find((loader) => loader.id === id);
     if (!loader) return;
     this.emit("observation-reset");
+    this.resetAdaptive();
     this.epochs.set(id, (this.epochs.get(id) || 0) + 1);
     loader.invalidate?.();
     this.rows.set(id, this.empty(loader));
@@ -152,10 +202,7 @@ class UsageMonitor extends EventEmitter {
     const { source = "manual", providerIds, recover = false } = options;
     if (source === "startup" && !this.policy.queryOnStartup)
       return this.snapshot();
-    if (
-      source === "automatic" &&
-      (!this.running || !this.policy.intervalMinutes)
-    )
+    if (source === "automatic" && (!this.running || !this.baseInterval()))
       return this.snapshot();
     let started = false;
     const jobs = this.loaders
@@ -191,10 +238,23 @@ class UsageMonitor extends EventEmitter {
         if (recover) meta.paused = null;
         const epoch = this.epochs.get(id) || 0;
         if (!this.batch) {
-          this.batch = { id: ++this.batchSerial, participants: new Map() };
+          this.batch = {
+            id: ++this.batchSerial,
+            participants: new Map(),
+            observations: new Map(),
+            automaticOnly: source === "automatic",
+            version: this.observationVersion,
+            eligible: this.loaders
+              .filter(
+                (l) => this.isEnabled(l.id) && !this.metadata.get(l.id)?.paused,
+              )
+              .map((l) => l.id),
+          };
           this.emit("query-started", { id: this.batch.id });
         }
-        this.batch.participants.set(id, epoch);
+        const batch = this.batch;
+        batch.automaticOnly &&= source === "automatic";
+        batch.participants.set(id, epoch);
         this.rows.set(id, {
           ...this.rows.get(id),
           loading: true,
@@ -236,6 +296,7 @@ class UsageMonitor extends EventEmitter {
                   ? "unavailable"
                   : undefined);
             outcome = kind ? "failure" : "success";
+            if (kind === "account-changed") this.resetAdaptive();
             diagnostics = failure?.diagnostics || result.diagnostics;
             const completedAt = this.now();
             if (!failure && !error) this.lastSuccessAt = completedAt;
@@ -302,6 +363,22 @@ class UsageMonitor extends EventEmitter {
             });
           })
           .finally(() => {
+            batch.observations.set(
+              id,
+              (this.epochs.get(id) || 0) === epoch &&
+                this.isEnabled(id) &&
+                outcome === "success"
+                ? this.adaptive.observation(
+                    loader,
+                    {
+                      ...this.rows.get(id),
+                      countdownAfterRefresh:
+                        this.policy.countdownAfterRefresh[id],
+                    },
+                    this.now(),
+                  )
+                : null,
+            );
             record({
               event: "query-end",
               outcome,
@@ -315,6 +392,28 @@ class UsageMonitor extends EventEmitter {
             if (this.pending.size === 0 && this.batch) {
               const batch = this.batch;
               this.batch = null;
+              if (this.running && batch.version === this.observationVersion) {
+                const change = this.adaptive.evaluate(
+                  batch.observations,
+                  batch.eligible,
+                  batch.automaticOnly,
+                );
+                if (this.policy.autoMode === "adaptive") {
+                  if (change === "consumed")
+                    this.currentIntervalMinutes = Math.max(
+                      this.policy.minIntervalMinutes,
+                      Math.ceil(this.currentIntervalMinutes / 2),
+                    );
+                  else if (change === "unchanged")
+                    this.currentIntervalMinutes = Math.min(
+                      this.policy.maxIntervalMinutes,
+                      Math.ceil(this.currentIntervalMinutes * 1.5),
+                    );
+                  this.saveAdaptive();
+                }
+              }
+              if (this.running) this.schedule();
+              this.publish();
               if (this.running)
                 this.emit("query-finished", {
                   id: batch.id,
@@ -335,7 +434,7 @@ class UsageMonitor extends EventEmitter {
     this.publish();
     await Promise.all(jobs);
     if (started || source === "automatic") {
-      this.schedule();
+      if (!this.pending.size && this.nextAt === null) this.schedule();
       this.publish();
     }
     return this.snapshot();
@@ -344,6 +443,7 @@ class UsageMonitor extends EventEmitter {
     if (!this.loaders.some((loader) => loader.id === id))
       return Promise.reject(new Error(t("monitor.invalidAction")));
     this.emit("observation-reset");
+    this.resetAdaptive();
     return this.refresh({
       source: "reconnect",
       providerIds: [id],
@@ -359,14 +459,16 @@ class UsageMonitor extends EventEmitter {
     this.cancelTimer();
     if (
       !this.running ||
-      !this.policy.intervalMinutes ||
+      !this.baseInterval() ||
       !this.loaders.some(
         (loader) =>
           this.isEnabled(loader.id) && !this.metadata.get(loader.id)?.paused,
       )
     )
       return;
-    const span = this.policy.jitterMinutes * 60;
+    const span = Math.floor(
+      (this.baseInterval() * 60 * this.policy.jitterPercent) / 100,
+    );
     const jitter =
       Math.floor(
         Math.min(1 - Number.EPSILON, Math.max(0, this.random())) *
@@ -374,10 +476,20 @@ class UsageMonitor extends EventEmitter {
       ) - span;
     this.nextAt =
       this.now() +
-      Math.max(
-        COOLDOWN_MS,
-        this.policy.intervalMinutes * 60000 + jitter * 1000,
-      );
+      Math.max(COOLDOWN_MS, this.baseInterval() * 60000 + jitter * 1000);
+    const earliest = Math.min(
+      ...this.loaders
+        .filter((l) => this.isEnabled(l.id) && !this.metadata.get(l.id)?.paused)
+        .map((l) => {
+          const meta = this.metadata.get(l.id);
+          return Math.max(
+            this.now(),
+            (meta.lastAttempt ?? -Infinity) + COOLDOWN_MS,
+            meta.backoffUntil || 0,
+          );
+        }),
+    );
+    this.nextAt = Math.max(this.nextAt, earliest);
     const due = this.nextAt;
     const arm = () => {
       if (!this.running || this.nextAt !== due) return;

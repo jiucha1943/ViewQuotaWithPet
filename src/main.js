@@ -28,6 +28,7 @@ const { PetHost } = require("./pets/host"),
 const { validateDisplay, modes: displayModes } = require("./quota-display");
 const { QueryLog } = require("./query-log");
 const { createLoginItem } = require("./login-item");
+const { exportExtension } = require("./extension-directory");
 app.setName("ViewQuotaWithPet");
 app.setAppUserModelId("app.viewquotawithpet.desktop");
 if (process.env.VIEWQUOTA_HOME)
@@ -465,9 +466,10 @@ async function start() {
     true,
   );
   handle("app:extension", async () => {
-    const dir = app.isPackaged
+    const source = app.isPackaged
       ? path.join(process.resourcesPath, "gemini-web-extension")
       : path.join(__dirname, "../browser-extension/gemini-web");
+    const dir = exportExtension(source, app.getPath("userData"));
     const error = await shell.openPath(dir);
     if (error) throw Error(error);
   });

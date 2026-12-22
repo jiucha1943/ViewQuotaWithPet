@@ -92,12 +92,16 @@
     });
     // Full quota is a provider-declared idle display state, not an active deadline.
     // Compare the source value before rounding (99.6% must keep counting).
-    if (definition.pauseWhenFull && percent === 100) return fullAndPaused();
+    const pauseWhenFull =
+      typeof row.countdownAfterRefresh === "boolean"
+        ? !row.countdownAfterRefresh
+        : definition.pauseWhenFull;
+    if (pauseWhenFull && percent === 100) return fullAndPaused();
     if (reset == null || reset - now > duration) return empty;
     if (now >= reset && definition.resetMode !== "fixed") return empty;
     const cycles = now >= reset ? Math.floor((now - reset) / duration) + 1 : 0,
       deadline = reset + cycles * duration;
-    if (definition.pauseWhenFull && cycles > 0) return fullAndPaused();
+    if (pauseWhenFull && cycles > 0) return fullAndPaused();
     return {
       status: "ready",
       remainingPercent: cycles ? 100 : Math.round(percent),

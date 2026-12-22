@@ -9,6 +9,134 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.Windows.Automation;
+
+// Geometry is valid within one taskbar/DPI/search-setting context. A failed UIA
+// read is not evidence that a control was hidden: retain trusted bounds until
+// a successful read replaces them or the context actually changes.
+public sealed class TaskbarBoundaryCache {
+  public sealed class Bounds {
+    public Rectangle Search, Start;
+    public bool RetainedSearch, RetainedStart;
+  }
+  readonly object gate = new object();
+  Rectangle bar, search, start;
+  uint dpi;
+  int mode = -1, alignment = -1;
+  bool initialized, retainedSearch, retainedStart;
+  public static bool Within(Rectangle value, Rectangle area) {
+    return value.Width > 0 && value.Height > 0 && value.Left >= area.Left && value.Right <= area.Right &&
+      value.Top >= area.Top && value.Bottom <= area.Bottom;
+  }
+  void Configure(Rectangle area, uint scale, int searchMode, int taskbarAlignment) {
+    if (!initialized || area != bar || scale != dpi ||
+        (searchMode >= 0 && mode >= 0 && searchMode != mode) ||
+        (taskbarAlignment >= 0 && alignment >= 0 && taskbarAlignment != alignment)) {
+      search = start = Rectangle.Empty; retainedSearch = retainedStart = false;
+      mode = alignment = -1;
+    }
+    initialized = true; bar = area; dpi = scale;
+    if (searchMode >= 0) mode = searchMode;
+    if (taskbarAlignment >= 0) alignment = taskbarAlignment;
+    if (mode == 0) { search = Rectangle.Empty; retainedSearch = false; }
+  }
+  public void Observe(Rectangle area, uint scale, int searchMode, int taskbarAlignment, Rectangle nextSearch, Rectangle nextStart) {
+    lock (gate) {
+      Configure(area, scale, searchMode, taskbarAlignment);
+      retainedSearch = mode != 0 && !Within(nextSearch, area) && Within(search, area);
+      retainedStart = !Within(nextStart, area) && Within(start, area);
+      if (mode != 0 && Within(nextSearch, area)) search = nextSearch;
+      if (Within(nextStart, area)) start = nextStart;
+    }
+  }
+  public Bounds Read(Rectangle area, uint scale, int searchMode, int taskbarAlignment) {
+    lock (gate) {
+      Configure(area, scale, searchMode, taskbarAlignment);
+      return new Bounds { Search = search, Start = start, RetainedSearch = retainedSearch, RetainedStart = retainedStart };
+    }
+  }
+}
+
+// UI Automation may wait for Explorer. Never make drawing/input wait for it.
+public sealed class TaskbarSearchProbe : IDisposable {
+  [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+  readonly IntPtr taskbar;
+  readonly ManualResetEvent stop = new ManualResetEvent(false);
+  readonly TaskbarBoundaryCache cache = new TaskbarBoundaryCache();
+  volatile bool disposed;
+  public TaskbarSearchProbe(IntPtr taskbar) {
+    this.taskbar = taskbar;
+    Thread worker = new Thread(ReadLoop); worker.IsBackground = true;
+    worker.SetApartmentState(ApartmentState.MTA); worker.Start();
+  }
+  static int ReadValue(RegistryKey hive, string key, string name) {
+    try {
+      using (RegistryKey value = hive.OpenSubKey(key)) {
+        object result = value == null ? null : value.GetValue(name);
+        return result is int && (int)result >= 0 ? (int)result : -1;
+      }
+    } catch { return -1; }
+  }
+  public static int SearchMode() {
+    int policy = ReadValue(Registry.LocalMachine, @"Software\Policies\Microsoft\Windows\Windows Search", "SearchOnTaskbarMode");
+    return policy >= 0 ? policy : ReadValue(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode");
+  }
+  public static int Alignment() {
+    return ReadValue(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl");
+  }
+  static Rectangle ReadControl(AutomationElement root, string id, Rectangle bar) {
+    try {
+      AutomationElement button = root == null ? null : root.FindFirst(TreeScope.Descendants,
+        new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+      if (button != null) {
+        AutomationElement.AutomationElementInformation info = button.Current;
+        System.Windows.Rect bounds = info.BoundingRectangle;
+        if (!info.IsOffscreen && !bounds.IsEmpty && bounds.Left >= bar.Left && bounds.Right <= bar.Right &&
+            bounds.Top >= bar.Top && bounds.Bottom <= bar.Bottom && bounds.Width > 0 && bounds.Height > 0)
+          return Rectangle.FromLTRB((int)Math.Floor(bounds.Left), (int)Math.Floor(bounds.Top),
+            (int)Math.Ceiling(bounds.Right), (int)Math.Ceiling(bounds.Bottom));
+      }
+    } catch { }
+    return Rectangle.Empty;
+  }
+  bool Geometry(out Rectangle bar, out uint dpi) {
+    NativeRect r; bool ok = GetWindowRect(taskbar, out r);
+    bar = ok ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
+    dpi = GetDpiForWindow(taskbar); return ok && dpi > 0;
+  }
+  void ReadLoop() {
+    try {
+      while (!disposed) {
+        try {
+          Rectangle bar, after; uint dpi, afterDpi;
+          if (Geometry(out bar, out dpi)) {
+            int mode = SearchMode(), alignment = Alignment();
+            AutomationElement root = null;
+            try { root = AutomationElement.FromHandle(taskbar); } catch { }
+            Rectangle search = ReadControl(root, "SearchButton", bar);
+            Rectangle start = ReadControl(root, "StartButton", bar);
+            // Discard a sample spanning a display/settings change.
+            if (Geometry(out after, out afterDpi) && after == bar && afterDpi == dpi &&
+                SearchMode() == mode && Alignment() == alignment)
+              cache.Observe(bar, dpi, mode, alignment, search, start);
+          }
+        } catch { /* Explorer may restart, hide search, or stop answering UIA. */ }
+        if (stop.WaitOne(1000)) break;
+      }
+    } finally { lock (stop) { disposed = true; stop.Dispose(); } }
+  }
+  public TaskbarBoundaryCache.Bounds Read(Rectangle bar, uint dpi, int mode, int alignment) {
+    return disposed ? new TaskbarBoundaryCache.Bounds() : cache.Read(bar, dpi, mode, alignment);
+  }
+  public void Dispose() {
+    lock (stop) {
+      if (disposed) return;
+      disposed = true; stop.Set();
+    }
+  }
+}
 
 // One native surface: an Explorer taskbar child, or a manually selected floating window.
 // Layered rendering adapted from RHPLUSSEUNG/codex-usage-monitor and
@@ -49,9 +177,12 @@ public sealed class QuotaTaskbar : Form {
   public class State { public bool visible = true; public int offset; public string mode = "auto"; public Placement floatingPosition; public string icon; public Row[] rows = new Row[0]; public Labels strings = new Labels(); }
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
   readonly IntPtr taskbar;
+  TaskbarSearchProbe searchProbe;
   public bool IsFloating { get; private set; }
   public bool SuppressShowing { get; set; }
   public string CurrentLayout { get; private set; }
+  public int AutoBudgetWidth { get; private set; }
+  public string AutoBoundarySource { get; private set; }
   Point? floatingLocation;
   Point pointerOrigin, windowOrigin;
   bool pointerHeld, dragged;
@@ -118,7 +249,7 @@ public sealed class QuotaTaskbar : Form {
   void Emit(string type) {
     Rect r; GetWindowRect(Handle, out r);
     Console.WriteLine(Json.Serialize(new { type = type, attached = !IsFloating && GetParent(Handle) == taskbar,
-      floating = IsFloating, layout = CurrentLayout,
+      floating = IsFloating, layout = CurrentLayout, autoBudget = AutoBudgetWidth, autoBoundary = AutoBoundarySource,
       topmost=(GetWindowLong(Handle,-20)&0x8)!=0, noActivate=(GetWindowLong(Handle,-20)&0x08000000)!=0,
       visible = IsWindowVisible(Handle), child = (GetWindowLong(Handle, -16) & 0x40000000) != 0,
       rendered = Rendered, renderError = RenderError,
@@ -173,6 +304,21 @@ public sealed class QuotaTaskbar : Form {
   float FloatingLeadingInset(float scale) { return IsFloating && state.rows.Length>0 ? 2f+1f/Math.Max(.01f,scale) : 0; }
   public float LogicalWidth(bool compact) { float width=0; foreach (List<Row> group in Groups()) width+=compact ? 24+70*((group.Count+1)/2) : 36+group.Count*80; return Math.Max(120,width)+FloatingLeadingInset(RenderScale); }
   public static string SelectLayout(string mode, int fullWidth, int available) { return mode=="compact" || (mode=="auto" && (long)fullWidth*2>available) ? "compact" : "full"; }
+  static bool UsableBoundary(Rectangle value, Rectangle bar, int trayLeft) {
+    return value.Width > 0 && value.Height > 0 && value.Left >= bar.Left && value.Right <= trayLeft &&
+      value.Top >= bar.Top && value.Bottom <= bar.Bottom;
+  }
+  public static int AutoBudget(Rectangle bar, int trayLeft, Rectangle search, Rectangle start) {
+    int right = Math.Max(bar.Left, Math.Min(bar.Right, trayLeft));
+    int left = UsableBoundary(search, bar, right) ? search.Right :
+      UsableBoundary(start, bar, right) ? start.Right : bar.Left;
+    return Math.Max(0, right - left);
+  }
+  Rectangle ChildBounds(string className) {
+    IntPtr child = FindWindowEx(taskbar, IntPtr.Zero, className, null); Rect r;
+    return child != IntPtr.Zero && IsWindowVisible(child) && GetWindowRect(child, out r) ?
+      Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
+  }
   public static Rectangle ClampFloating(Point point, Size size, Rectangle area) {
     int width=Math.Max(1,Math.Min(size.Width,area.Width)),height=Math.Max(1,Math.Min(size.Height,area.Height));
     return new Rectangle(Math.Max(area.Left,Math.Min(point.X,area.Right-width)),Math.Max(area.Top,Math.Min(point.Y,area.Bottom-height)),width,height);
@@ -202,7 +348,7 @@ public sealed class QuotaTaskbar : Form {
     if(show && loading && Rendered)animationTimer.Start();else animationTimer.Stop();
   }
   void ReportPosition(bool show,int available,int width,int height) {
-    string currentState=show+":"+available+":"+width+":"+height+":"+Rendered+":"+RenderError+":"+CurrentLayout+":"+IsFloating;
+    string currentState=show+":"+available+":"+width+":"+height+":"+Rendered+":"+RenderError+":"+CurrentLayout+":"+IsFloating+":"+AutoBudgetWidth+":"+AutoBoundarySource;
     if(reportedState!=currentState){reportedState=currentState;Emit("attached");}
   }
   public void Position() {
@@ -219,7 +365,23 @@ public sealed class QuotaTaskbar : Form {
     float scale = Scale(height);
     int preferred = (int)Math.Ceiling(LogicalWidth(false) * scale);
     int compact = (int)Math.Ceiling(LogicalWidth(true) * scale);
-    string layout=SelectLayout(state.mode,preferred,available);
+    AutoBudgetWidth = available;
+    AutoBoundarySource = "manual";
+    if (state.mode == "auto") {
+      if (searchProbe == null) searchProbe = new TaskbarSearchProbe(taskbar);
+      Rectangle bar = Rectangle.FromLTRB(tr.Left, tr.Top, tr.Right, tr.Bottom);
+      int mode = TaskbarSearchProbe.SearchMode();
+      TaskbarBoundaryCache.Bounds bounds = searchProbe.Read(bar, observedDpi, mode, TaskbarSearchProbe.Alignment());
+      Rectangle search = bounds.Search, start = bounds.Start;
+      AutoBoundarySource = bounds.RetainedSearch ? "cached-search" : "search";
+      if (mode == 0) search = Rectangle.Empty;
+      else if (!UsableBoundary(search, bar, tr.Left + available)) search = ChildBounds("TrayDummySearchControl");
+      if (!UsableBoundary(start, bar, tr.Left + available)) start = ChildBounds("Start");
+      if (!UsableBoundary(search, bar, tr.Left + available))
+        AutoBoundarySource = UsableBoundary(start, bar, tr.Left + available) ? (bounds.RetainedStart ? "cached-start" : "start") : "taskbar";
+      AutoBudgetWidth = AutoBudget(bar, tr.Left + available, search, start);
+    } else if (searchProbe != null) { searchProbe.Dispose(); searchProbe = null; }
+    string layout=SelectLayout(state.mode,preferred,AutoBudgetWidth);
     if(layout!=CurrentLayout){CurrentLayout=layout;needsRender=true;}
     int width=Math.Min(available,layout=="compact"?compact:preferred);
     bool light = ReadLightTheme();
@@ -447,7 +609,7 @@ public sealed class QuotaTaskbar : Form {
   protected override void OnPaintBackground(PaintEventArgs e) { }
   protected override void OnPaint(PaintEventArgs e) { }
   protected override void Dispose(bool disposing) {
-    if (disposing) { animationTimer.Dispose(); tooltip.Dispose(); if (picture != null) picture.Dispose(); foreach(Image image in icons.Values) image.Dispose(); icons.Clear(); }
+    if (disposing) { if (searchProbe != null) searchProbe.Dispose(); animationTimer.Dispose(); tooltip.Dispose(); if (picture != null) picture.Dispose(); foreach(Image image in icons.Values) image.Dispose(); icons.Clear(); }
     base.Dispose(disposing);
   }
   [STAThread] public static void Run() {

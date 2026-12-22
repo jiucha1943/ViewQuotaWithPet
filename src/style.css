@@ -305,3 +305,7 @@ body.popup header button {
     flex-wrap: wrap;
   }
 }
+
+[hidden] {
+  display: none !important;
+}

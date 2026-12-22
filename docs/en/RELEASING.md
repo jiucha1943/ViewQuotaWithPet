@@ -2,7 +2,7 @@
 
 [简体中文](../RELEASING.md) | **English**
 
-The current app is 0.7.2 and browser extension 0.1.5, with independently maintained versions. The first public version was v0.6.0. The package-generation skill is not included in distributions.
+The source version is 0.7.6 (unreleased); the public app remains 0.7.2 and browser extension 0.1.5, with independently maintained versions. The first public version was v0.6.0. The package-generation skill is not included in distributions.
 
 ## Current release status
 

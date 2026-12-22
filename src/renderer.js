@@ -158,48 +158,88 @@ function showView() {
           ),
         ),
       );
-      const row = element("div", null, "actions"),
-        interval = element("input");
-      interval.id = "query-interval";
-      interval.type = "number";
-      interval.min = "0";
-      interval.step = "1";
-      interval.value = policy.intervalMinutes;
-      interval.setAttribute("aria-label", t("usage.interval"));
-      row.append(element("label", t("usage.interval")), interval);
-      content.append(row, element("p", t("usage.intervalHelp"), "muted"));
+      const mode = element("select");
+      mode.id = "query-mode";
+      for (const id of ["off", "fixed", "adaptive"]) {
+        const option = element("option", t("usage.mode." + id));
+        option.value = id;
+        mode.append(option);
+      }
+      mode.value = policy.autoMode;
+      content.append(control(t("usage.mode"), null, mode));
+      const inputRow = (id, key, value) => {
+        const row = element("div", null, "actions"),
+          input = element("input");
+        input.id = id;
+        input.type = "number";
+        input.min = "1";
+        input.step = "1";
+        input.value = value;
+        input.setAttribute("aria-label", t(key));
+        row.append(element("label", t(key)), input);
+        content.append(row);
+        return { row, input };
+      };
+      const fixed = inputRow(
+        "query-interval",
+        "usage.interval",
+        policy.intervalMinutes || 30,
+      );
+      const minimum = inputRow(
+        "query-min-interval",
+        "usage.minInterval",
+        policy.minIntervalMinutes,
+      );
+      const maximum = inputRow(
+        "query-max-interval",
+        "usage.maxInterval",
+        policy.maxIntervalMinutes,
+      );
+      const current = element("p", null, "muted");
+      current.id = "query-current-interval";
+      content.append(current);
+      const updateMode = () => {
+        fixed.row.hidden = mode.value !== "fixed";
+        minimum.row.hidden = maximum.row.hidden = mode.value !== "adaptive";
+        current.hidden = mode.value !== "adaptive";
+      };
+      mode.addEventListener("change", updateMode);
+      updateMode();
       const jitterRow = element("div", null, "actions"),
         jitter = element("input");
       jitterRow.id = "query-jitter-row";
       jitter.id = "query-jitter";
       jitter.type = "number";
       jitter.min = "0";
+      jitter.max = "99";
       jitter.step = "1";
-      jitter.value = policy.jitterMinutes;
+      jitter.value = policy.jitterPercent;
       jitter.setAttribute("aria-label", t("usage.jitter"));
-      const updateMaximum = () => {
-        if (interval.valueAsNumber > 0) jitter.max = interval.value;
-        else jitter.removeAttribute("max");
-      };
-      interval.addEventListener("input", updateMaximum);
-      updateMaximum();
       jitterRow.append(element("label", t("usage.jitter")), jitter);
       const apply = button(t("usage.apply"), async () => {
-        const value = interval.valueAsNumber,
+        const value = fixed.input.valueAsNumber,
+          min = minimum.input.valueAsNumber,
+          max = maximum.input.valueAsNumber,
           offset = jitter.valueAsNumber;
-        if (!Number.isSafeInteger(value) || value < 0)
-          throw Error(t("query.invalidInterval"));
         if (
-          !Number.isSafeInteger(offset) ||
-          offset < 0 ||
-          (value > 0 && offset > value)
+          !Number.isSafeInteger(value) ||
+          value < 1 ||
+          !Number.isSafeInteger(min) ||
+          min < 1 ||
+          !Number.isSafeInteger(max) ||
+          max < min
         )
+          throw Error(t("query.invalidBounds"));
+        if (!Number.isInteger(offset) || offset < 0 || offset > 99)
           throw Error(t("query.invalidJitter"));
         await save({
           usageQuery: {
             ...state.monitor.policy,
+            autoMode: mode.value,
             intervalMinutes: value,
-            jitterMinutes: offset,
+            minIntervalMinutes: min,
+            maxIntervalMinutes: max,
+            jitterPercent: offset,
           },
         });
       });
@@ -268,12 +308,33 @@ function renderCards() {
       header.append(toggle);
     }
     card.append(header);
+    if (view === "usage") {
+      const countdownToggle = checkbox(
+        state.monitor.policy.countdownAfterRefresh[def.id],
+        (value) =>
+          save({
+            usageQuery: {
+              ...state.monitor.policy,
+              countdownAfterRefresh: {
+                ...state.monitor.policy.countdownAfterRefresh,
+                [def.id]: value,
+              },
+            },
+          }),
+      );
+      countdownToggle.id = `countdown-after-refresh-${def.id}`;
+      card.append(
+        control(t("connection.countdownAfterRefresh"), null, countdownToggle),
+      );
+    }
     const identity = row.source
       ? t("connection.browser", [row.source.label])
       : row.account || row.accounts?.[0]?.label || t("connection.none");
     card.append(element("p", identity, "identity"));
-    if (row.source) card.append(element("small", t("connection.unverified")));
-    if (row.plan) card.append(element("small", row.plan));
+    if (row.source)
+      card.append(element("p", t("connection.unverified"), "muted"));
+    if (row.plan)
+      card.append(element("p", t("connection.plan", [row.plan]), "muted"));
     if (view === "connections") {
       const actions = element("div", null, "actions");
       const connect = button(
@@ -284,10 +345,7 @@ function renderCards() {
       actions.append(connect);
       card.append(actions);
       if (def.connection?.pairing) {
-        card.append(
-          element("p", t("connection.experimental"), "muted"),
-          element("p", t("connection.extensionHelp"), "muted"),
-        );
+        card.append(element("p", t("connection.experimental"), "muted"));
         actions.append(
           button(t("connection.extension"), () => api.openExtension()),
         );
@@ -421,6 +479,9 @@ function renderSchedule() {
         ? t("logs.dropped", [state.queryLog.dropped])
         : "";
   const m = state.monitor;
+  const current = $("#query-current-interval");
+  if (current)
+    current.textContent = t("usage.currentInterval", [m.intervalMinutes]);
   const nextText = m.nextAt
     ? t("usage.next", [date(m.nextAt)])
     : m.providers.some((p) => p.loading)

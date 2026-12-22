@@ -26,7 +26,7 @@ test(
         "  public static IntPtr TestParent;\n  [STAThread] public static void Run()",
       );
     const script =
-      "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::ReadLine())));$quotaPipeParent=New-Object Windows.Forms.Form;$quotaPipeParent.ClientSize=New-Object Drawing.Size(1200,40);[QuotaTaskbar]::TestParent=$quotaPipeParent.Handle;[QuotaTaskbar]::Run();$quotaPipeParent.Dispose()";
+      "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Console]::InputEncoding=[Text.UTF8Encoding]::new($false);[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::ReadLine())));$quotaPipeParent=New-Object Windows.Forms.Form;$quotaPipeParent.ClientSize=New-Object Drawing.Size(1200,40);[QuotaTaskbar]::TestParent=$quotaPipeParent.Handle;[QuotaTaskbar]::Run();$quotaPipeParent.Dispose()";
     const child = spawn(
       path.join(
         process.env.SystemRoot,

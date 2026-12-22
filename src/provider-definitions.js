@@ -33,7 +33,7 @@ const definitions = [
     nameKey: "provider.agy",
     defaultEnabled: false,
     icon: { type: "letter", text: "A", color: "#5FD1BF" },
-    windows: windows(true),
+    windows: windows(),
   },
   {
     id: "geminiWeb",

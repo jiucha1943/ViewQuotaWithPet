@@ -2,7 +2,7 @@
 
 [简体中文](../PROJECT.md) | **English**
 
-Direction confirmed on 2026-11-28. Current functionality is aligned with 0.7.2 as of 2026-12-06. The version history below retains each stage's historical scope.
+Direction confirmed on 2026-11-28. Source functionality is aligned with local, unreleased 0.7.6 as of 2026-12-08; the public release remains 0.7.2. The version history below retains each stage's historical scope.
 
 ## Purpose
 
@@ -23,6 +23,10 @@ The current version queries Codex, AGY, and Gemini Web quotas; provides automati
 The author licenses built-in Moonstar images and animations under MIT. Other imported artwork retains its own license. See [third-party notices](../../THIRD_PARTY_NOTICES.en.md) for sources and authorization, the [usage guide](USAGE.md) for current behavior, and [validation records (Chinese)](../VALIDATION.md) for the checked scope.
 
 ## Constraints for implementation and future extension
+
+Local 0.7.4 adds the UI Automation StartButton fallback and trusted-boundary caching scoped to taskbar geometry, DPI, search display settings, and alignment. Temporary read failures when opening system panels no longer immediately widen the budget.
+
+Local 0.7.3 bases automatic compact selection on half the distance from the search control's right edge to the tray's left edge, falling back to Start's right edge when search is hidden or unrecognized. Bounds are read in the background; manual modes and quota-query rules are unchanged.
 
 Version 0.7.2 fixes pet-window recovery after closing or unexpected destruction, and registers the outer portable EXE for launch at sign-in with system-state verification. Run the new EXE from a fixed location and enable startup once; register again after moving or renaming it. The browser extension remains 0.1.5, with quota queries and animation rules unchanged.
 
